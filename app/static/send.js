@@ -16,3 +16,5 @@ addEventListener('pageshow', () => document.querySelectorAll('form[data-sent]').
   quick.forEach(b => b.addEventListener('click', () => { due.value = b.dataset.due; mark(); }));
   if (due) { due.addEventListener('input', mark); mark(); }
 }
+// Фото уже на месте: чтение даты начинается само.
+document.getElementById('read')?.requestSubmit();

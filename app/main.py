@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import bakery, config, db, photos, scoring, security, service, task_rules
+from . import bakery, config, db, photos, reader, scoring, security, service, task_rules
 from .expiry import Label
 from .pictures import picture
 
@@ -116,6 +116,13 @@ def own_item(con: sqlite3.Connection, audit_id: int, pos: int, company_id: int) 
     if not item:
         raise HTTPException(404)
     return audit, item
+
+
+def sample(who: sqlite3.Row, question: str, kind: str = "plain", done: str = "") -> bytes:
+    """Рисованный снимок для демо: проверяющему с компьютера нечего фотографировать."""
+    if not who["is_demo"]:
+        raise HTTPException(404)
+    return (HERE / "static" / "samples" / f"{picture(question, kind)}{done}.jpg").read_bytes()
 
 
 def read_upload(photo: UploadFile | None) -> bytes:
@@ -328,6 +335,8 @@ def question(request: Request, con: Db, company: Company, audit_id: int, pos: in
     total = con.execute("SELECT COUNT(*) FROM audit_items WHERE audit_id=?", (audit_id,)).fetchone()[0]
     pics = con.execute("SELECT * FROM photos WHERE audit_item_id=? ORDER BY id", (item["id"],)).fetchall()
     reads = con.execute("SELECT * FROM expiry_reads WHERE audit_item_id=? ORDER BY id", (item["id"],)).fetchall()
+    pending = pics[-1] if pics and pics[-1]["id"] not in {r["photo_id"] for r in reads} else None
+    tried = con.execute("SELECT * FROM ai_reads WHERE photo_id=?", (pics[-1]["id"],)).fetchone() if pics else None
     now = service.local_now(point["tz"])
     due = datetime.fromisoformat(item["due_at"]) if item["due_at"] else service.default_due(con, item, now)
     evening = datetime.combine(now.date(), time(20))
@@ -335,6 +344,7 @@ def question(request: Request, con: Db, company: Company, audit_id: int, pos: in
     following = con.execute("SELECT * FROM audit_items WHERE audit_id=? AND pos=?", (audit_id, pos + 1)).fetchone()
     return page(request, "question.html", company=company, audit=audit, item=item, point=point, total=total,
                 photos=pics, reads=reads, following=following, error=error,
+                pending=pending, tried=tried, scan=bool(pending and not tried and reader.enabled()),
                 people=service.staff(con, company["id"]), due=due, now=now, quick=[(name, at) for name, at in quick if at > now])
 
 
@@ -358,15 +368,43 @@ def answer(con: Db, company: Company, audit_id: int, pos: int, answer: Annotated
 
 
 @web.post("/app/audits/{audit_id}/{pos}/photo")
-def add_photo(con: Db, company: Company, audit_id: int, pos: int, photo: Annotated[UploadFile, File()]):
+def add_photo(con: Db, company: Company, audit_id: int, pos: int, photo: Annotated[UploadFile | None, File()] = None,
+              example: Annotated[str, Form()] = ""):
     audit, item = own_item(con, audit_id, pos, company["id"])
     here = f"/app/audits/{audit_id}/{pos}"
     if audit["finished_at"]:
         return go(here)
     try:
-        photos.save(con, company["id"], read_upload(photo), audit_item_id=item["id"])
+        data = sample(company, item["question"], item["kind"]) if example else read_upload(photo)
+        photos.save(con, company["id"], data, audit_item_id=item["id"])
     except photos.PhotoError as error:
         return refuse(con, here, error)
+    return go(here)
+
+
+@web.post("/app/audits/{audit_id}/{pos}/photo/{photo_id}/delete")
+def delete_photo(con: Db, company: Company, audit_id: int, pos: int, photo_id: int):
+    audit, item = own_item(con, audit_id, pos, company["id"])
+    row = con.execute("SELECT * FROM photos WHERE id=? AND audit_item_id=?", (photo_id, item["id"])).fetchone()
+    if row and not audit["finished_at"]:
+        con.execute("UPDATE expiry_reads SET photo_id=NULL WHERE photo_id=?", (photo_id,))
+        con.execute("DELETE FROM photos WHERE id=?", (photo_id,))
+        con.commit()
+        (config.DATA_DIR / "photos" / row["filename"]).unlink(missing_ok=True)
+    return go(f"/app/audits/{audit_id}/{pos}")
+
+
+@web.post("/app/audits/{audit_id}/{pos}/read")
+def read_date(con: Db, company: Company, audit_id: int, pos: int):
+    """ИИ читает последнее фото. Без ключа или при сбое остаётся ручной ввод."""
+    audit, item = own_item(con, audit_id, pos, company["id"])
+    here = f"/app/audits/{audit_id}/{pos}"
+    photo = con.execute("SELECT * FROM photos WHERE audit_item_id=? ORDER BY id DESC LIMIT 1", (item["id"],)).fetchone()
+    if photo and reader.enabled():
+        try:
+            service.read_photo(con, company["id"], item, photo, own(con, "points", audit["point_id"], company["id"])["tz"])
+        except service.ServiceError as error:
+            return refuse(con, here, error)
     return go(here)
 
 
@@ -510,10 +548,12 @@ def staff_task(request: Request, con: Db, me: Staff, task_id: int, error: str = 
 
 
 @web.post("/my/tasks/{task_id}")
-def staff_fixed(con: Db, me: Staff, task_id: int, photo: Annotated[UploadFile, File()]):
+def staff_fixed(con: Db, me: Staff, task_id: int, photo: Annotated[UploadFile | None, File()] = None,
+                example: Annotated[str, Form()] = ""):
     task = my_task(con, me, task_id)
     try:
-        photos.save(con, me["id"], read_upload(photo), task_id=task_id)
+        question = con.execute("SELECT question FROM audit_items WHERE id=?", (task["audit_item_id"],)).fetchone()[0]
+        photos.save(con, me["id"], sample(me, question, done="-done") if example else read_upload(photo), task_id=task_id)
         service.submit_task(con, task)
     except (photos.PhotoError, task_rules.TaskError) as error:
         return refuse(con, f"/my/tasks/{task_id}", error)

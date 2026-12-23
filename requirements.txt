@@ -4,4 +4,5 @@ Jinja2==3.1.6
 python-multipart==0.0.37
 pillow==13.0.0
 pillow_heif==1.9.0
+anthropic==2.25.0
 tzdata==2026.6

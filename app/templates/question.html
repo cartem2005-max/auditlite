@@ -12,28 +12,33 @@
 <div class="stack">
 {% if following %}<article class="card next" aria-hidden="true"><div class="pic">{% set p = picture(following.question, following.kind) %}<img class="{{ p }}" src="{{ url('/static/pics/%s.svg' % p) }}" alt=""></div><div class="txt"><h2>{{ following.question }}</h2></div></article>{% endif %}
 <article class="card {{ '' if expiry else 'can' }}">
-<div class="pic">{% if photos %}<img class="real" src="{{ url('/photo/' + photos[-1].filename) }}" alt="Фото к пункту">{% else %}{% set p = picture(item.question, item.kind) %}<img class="{{ p }}" src="{{ url('/static/pics/%s.svg' % p) }}" alt="">{% endif %}</div>
+<div class="pic">{% if photos %}<img class="real" src="{{ url('/photo/' + photos[-1].filename) }}" alt="Фото к пункту">{% if scan %}<div class="scan"></div>{% endif %}{% else %}{% set p = picture(item.question, item.kind) %}<img class="{{ p }}" src="{{ url('/static/pics/%s.svg' % p) }}" alt="">{% endif %}</div>
 <div class="txt">
-{% if expiry and reads %}{% set r = reads[-1] %}<h2 class="{{ 'hot' if r.state == 'expired' else '' }}">{{ r.verdict }}</h2><p>{{ r.product }}, годен до {{ r.use_by|day }}{% if reads|length > 1 %}. Всего продуктов: {{ reads|length }}, просрочено: {{ reads|selectattr("state", "equalto", "expired")|list|length }}{% endif %}</p>
-{% else %}<h2>{{ item.question }}</h2><p>{% if expiry %}{{ "Теперь введите дату с упаковки" if photos else "Снимите дату на упаковке, срок посчитает сервис" }}{% else %}{{ item.section }}{% if item.need_photo %}, нужно фото{% endif %}{% if item.answer %}. Ответ был: {{ {"yes": "да", "no": "нет", "na": "здесь этого нет"}[item.answer] }}{% endif %}{% endif %}</p>{% endif %}
+{% if scan %}<h2>Читаю дату</h2><p>Обычно несколько секунд</p>
+{% elif expiry and pending %}<h2>{{ "Введите дату с упаковки" if tried else "Какая дата на упаковке?" }}</h2><p>{{ tried.why if tried and tried.why else "Срок посчитает сервис" }}</p>
+{% elif expiry and reads %}{% set r = reads[-1] %}<h2 class="{{ 'hot' if r.state == 'expired' else '' }}">{{ r.verdict }}</h2><p>{{ r.product }}, годен до {{ r.use_by|day }}{% if r.source == "ai" and tried and tried.raw_text %}<br>На упаковке: {{ tried.raw_text|truncate(70) }}{% endif %}{% if reads|length > 1 %}<br>Всего продуктов: {{ reads|length }}, просрочено: {{ reads|selectattr("state", "equalto", "expired")|list|length }}{% endif %}</p>
+{% else %}<h2>{{ item.question }}</h2><p>{% if expiry %}Снимите дату на упаковке, срок посчитает сервис{% else %}{{ item.section }}{% if item.need_photo %}, нужно фото{% endif %}{% if item.answer %}. Ответ был: {{ {"yes": "да", "no": "нет", "na": "здесь этого нет"}[item.answer] }}{% endif %}{% endif %}</p>{% endif %}
 </div>
 <div class="veil y" aria-hidden="true">Да</div><div class="veil n" aria-hidden="true">Нет</div>
 </article>
 </div>
+{% macro example(text) %}{% if company.is_demo %}<form method="post" action="{{ here }}/photo"><button class="lnk" name="example" value="1">{{ text }}</button></form>{% endif %}{% endmacro %}
 {% if expiry %}
-  {% if reads %}
-  {% if item.answer == "no" %}<button class="btn no" style="margin-top:16px" type="button" onclick="document.getElementById('no').showModal()">Верно, это просрочка</button>
+  {% if scan %}
+  <form id="read" method="post" action="{{ here }}/read"><button class="btn sec" style="margin-top:16px">Прочитать дату</button></form>
+  {% elif pending %}
+  <form method="post" action="{{ here }}/expiry"><div class="pair" style="margin-top:12px"><input name="product" maxlength="80" placeholder="Продукт" aria-label="Продукт" value="{{ tried.product if tried else '' }}"><input name="use_by" type="date" required aria-label="Годен до"></div>
+  <button class="btn">Проверить срок</button></form>
+  <form method="post" action="{{ here }}/photo/{{ pending.id }}/delete"><button class="lnk">{{ "Без этого фото" if reads else "Снять заново" }}</button></form>
+  {% elif reads %}
+  {% if item.answer == "no" %}<button class="btn no" style="margin-top:16px" type="button" onclick="document.getElementById('no').showModal()">Верно, есть просрочка</button>
   <dialog id="no" aria-labelledby="noh"><h2 id="noh">{{ item.task_title }}</h2><form method="post" action="{{ here }}"><input type="hidden" name="answer" value="no">{{ task_fields() }}<button class="btn">Создать задачу</button></form></dialog>
   {% else %}<form method="post" action="{{ here }}"><input type="hidden" name="answer" value="yes"><button class="btn" style="margin-top:16px">Верно, дальше</button></form>{% endif %}
   <div class="pair"><form class="auto" method="post" action="{{ here }}/photo" enctype="multipart/form-data"><label class="btn sec">Ещё продукт<input type="file" name="photo" accept="image/*" capture="environment"></label></form>
   <form method="post" action="{{ here }}/expiry/{{ reads[-1].id }}/delete"><button class="btn sec">Исправить</button></form></div>
-  {% endif %}
-  {% if photos and photos|length > reads|length %}
-  <form method="post" action="{{ here }}/expiry"><div class="pair" style="margin-top:12px"><input name="product" maxlength="80" placeholder="Сливки 33 %" aria-label="Продукт"><input name="use_by" type="date" required aria-label="Годен до"></div>
-  <button class="btn">Проверить срок</button></form>
-  {% elif not reads %}
+  {% else %}
   <form class="auto" method="post" action="{{ here }}/photo" enctype="multipart/form-data"><label class="btn" style="margin-top:16px">{{ ui.icon("camera") }}<span data-wait="Отправляю">Снять дату</span><input type="file" name="photo" accept="image/*" capture="environment"></label></form>
-  <form method="post" action="{{ here }}"><button class="lnk" name="answer" value="na">Здесь этого нет</button></form>
+  <div class="pair">{{ example("Взять пример") }}<form method="post" action="{{ here }}"><button class="lnk" name="answer" value="na">Здесь этого нет</button></form></div>
   {% endif %}
 {% else %}
 <form method="post" action="{{ here }}" id="answer" enctype="multipart/form-data">
@@ -46,7 +51,7 @@
 <button class="btn" type="button" id="create">Создать задачу</button></dialog></form>
 {% if item.need_photo and not photos %}<dialog id="need" aria-labelledby="needh"><h2 id="needh">Нужно фото</h2><p class="mut" style="margin-top:8px">Снимите, как есть. Потом смахните карточку вправо.</p>
 <form class="auto" method="post" action="{{ here }}/photo" enctype="multipart/form-data"><label class="btn">{{ ui.icon("camera") }}<span data-wait="Отправляю">Снять</span><input type="file" name="photo" accept="image/*" capture="environment"></label></form>
-<form method="dialog"><button class="lnk">Не сейчас</button></form></dialog>{% endif %}
+{{ example("Взять пример фото") }}<form method="dialog"><button class="lnk">Не сейчас</button></form></dialog>{% endif %}
 {% endif %}
 {% endblock %}
 {% block script %}{% if not expiry %}<script src="{{ url('/static/audit.js') }}"></script>{% endif %}{% endblock %}

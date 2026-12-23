@@ -10,6 +10,7 @@ from app import config, main
 @pytest.fixture
 def new_client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")  # тесты никогда не ходят в сеть
     opened = []
 
     def make():

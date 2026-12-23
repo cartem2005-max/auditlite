@@ -5,7 +5,7 @@ import sqlite3
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import expiry, scoring, security, task_rules
+from . import config, expiry, reader, scoring, security, task_rules
 from .db import insert, utcnow
 from .expiry import Label
 
@@ -163,6 +163,44 @@ def add_expiry(con, item: sqlite3.Row, tz: str, product: str, label: Label, sour
            verdict=verdict.text, created_at=utcnow())
     _recount(con, item["id"])
     return verdict
+
+
+def ai_allowed(con, company_id: int) -> bool:
+    """Счётчик отдельно от фото и сетей: удаление демо не возвращает потраченное."""
+    day = utcnow()[:10]
+    total, own = con.execute("SELECT COALESCE(SUM(reads),0), COALESCE(SUM(CASE WHEN company_id=? THEN reads END),0) "
+                             "FROM ai_spent WHERE day=?", (company_id, day)).fetchone()
+    if total >= config.AI_DAILY_LIMIT or own >= config.AI_COMPANY_LIMIT:
+        return False
+    con.execute("INSERT INTO ai_spent VALUES(?,?,1) ON CONFLICT(day, company_id) DO UPDATE SET reads=reads+1", (day, company_id))
+    return True
+
+
+def read_photo(con, company_id: int, item: sqlite3.Row, photo: sqlite3.Row, tz: str) -> None:
+    """Одно фото читаем один раз. Пока ИИ думает, база свободна: попытка записана до вызова."""
+    _editable(con, item)
+    if item["kind"] != "expiry":
+        raise ServiceError("Для этого пункта срок не нужен")
+    con.execute("BEGIN IMMEDIATE")
+    if con.execute("INSERT OR IGNORE INTO ai_reads(company_id,photo_id,model,created_at) VALUES(?,?,?,?)",
+                   (company_id, photo["id"], config.AI_MODEL, utcnow())).rowcount == 0:
+        con.rollback()
+        return
+    allowed = ai_allowed(con, company_id)
+    if not allowed:
+        con.execute("UPDATE ai_reads SET status='limit', why='На сегодня чтения закончились. Введите дату сами' WHERE photo_id=?", (photo["id"],))
+    con.commit()
+    if not allowed:
+        return
+    got = reader.read((config.DATA_DIR / "photos" / photo["filename"]).read_bytes())
+    status, why = got.status, got.why
+    if got.label:
+        try:
+            add_expiry(con, item, tz, got.product, got.label, "ai", photo["id"])
+        except ServiceError as error:
+            status, why = "check", str(error)
+    con.execute("UPDATE ai_reads SET status=?, why=?, raw_text=?, product=?, tokens_in=?, tokens_out=?, ms=? WHERE photo_id=?",
+                (status, why, got.raw, got.product, got.tokens_in, got.tokens_out, got.ms, photo["id"]))
 
 
 def remove_expiry(con, item: sqlite3.Row, read_id: int) -> None:

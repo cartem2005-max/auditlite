@@ -9,7 +9,8 @@
 <div class="top">{% if item.pos > 1 %}{{ ui.back("/app/audits/%d/%d" % (audit.id, item.pos - 1), "Назад") }}{% else %}{{ ui.back("/app/points/%d" % point.id, point.name) }}{% endif %}<span class="mut">{{ item.pos }} из {{ total }}</span></div>{% endblock %}
 {% block main %}
 <div class="stack">
-{% if following %}<article class="card next" aria-hidden="true"><div class="pic">{% set p = picture(following.question, following.kind) %}<img class="{{ p }}" src="{{ url('/static/pics/%s.svg' % p) }}" alt=""></div><div class="txt"><h2>{{ following.question }}</h2></div></article>{% endif %}
+{% if following %}<article class="card next" aria-hidden="true"><div class="pic">{% set p = picture(following.question, following.kind) %}<img class="{{ p }}" src="{{ url('/static/pics/%s.svg' % p) }}" alt=""></div><div class="txt"><h2>{{ following.question }}</h2><p>{% if following.kind == "expiry" %}Снимите дату на упаковке, срок посчитает сервис{% else %}{{ following.section }}{% if following.need_photo %}, нужно фото{% endif %}{% endif %}</p></div></article>
+{% else %}<article class="card next" aria-hidden="true"><div class="txt" style="margin:auto;text-align:center"><h2>Это был последний вопрос</h2></div></article>{% endif %}
 <article class="card {{ '' if expiry else 'can' }}">
 <div class="pic">{% if photos %}<img class="real" src="{{ url('/photo/' + photos[-1].filename) }}" alt="Фото к пункту">{% if scan %}<div class="scan"></div>{% endif %}{% else %}{% set p = picture(item.question, item.kind) %}<img class="{{ p }}" src="{{ url('/static/pics/%s.svg' % p) }}" alt="">{% endif %}</div>
 <div class="txt">
@@ -30,7 +31,7 @@
   <form method="post" action="{{ here }}/photo/{{ pending.id }}/delete"><button class="lnk">{{ "Без этого фото" if reads else "Снять заново" }}</button></form>
   {% elif reads %}
   {% if item.answer == "no" %}<button class="btn no" style="margin-top:16px" type="button" data-open="no">Верно, есть просрочка</button>
-  <dialog id="no" aria-labelledby="noh"><h2 id="noh">{{ item.task_title }}</h2><form method="post" action="{{ here }}"><input type="hidden" name="answer" value="no">{{ task_fields() }}<button class="btn">Создать задачу</button></form></dialog>
+  <dialog id="no" aria-labelledby="noh"><h2 id="noh" tabindex="-1" autofocus>{{ item.task_title }}</h2><form method="post" action="{{ here }}"><input type="hidden" name="answer" value="no">{{ task_fields() }}<button class="btn">Создать задачу</button></form></dialog>
   {% else %}<form method="post" action="{{ here }}"><input type="hidden" name="answer" value="yes"><button class="btn" style="margin-top:16px">Верно, дальше</button></form>{% endif %}
   <div class="pair"><form class="auto" method="post" action="{{ here }}/photo" enctype="multipart/form-data"><label class="btn sec">Ещё продукт<input type="file" name="photo" accept="image/*" capture="environment"></label></form>
   <form method="post" action="{{ here }}/expiry/{{ reads[-1].id }}/delete"><button class="btn sec">Исправить</button></form></div>
@@ -42,14 +43,14 @@
 <form method="post" action="{{ here }}" id="answer" enctype="multipart/form-data">
 <div class="pair" style="margin-top:16px"><button class="btn no" name="answer" value="no" data-answer="no" formnovalidate>{{ ui.icon("left") }}Нет</button><button class="btn" name="answer" value="yes" data-answer="yes" formnovalidate>Да{{ ui.icon("right") }}</button></div>
 <button class="lnk" name="answer" value="na" data-answer="na" formnovalidate>Здесь этого нет</button>
-<dialog id="no" aria-labelledby="noh"><h2 id="noh">{{ item.task_title }}</h2>
+<dialog id="no" aria-labelledby="noh"><h2 id="noh" tabindex="-1" autofocus>{{ item.task_title }}</h2>
 {{ task_fields() }}
 <input name="comment" maxlength="1000" aria-label="Комментарий" placeholder="Что не так? Можно пропустить" value="{{ item.comment }}" style="margin-top:14px">
-<label class="btn sec">{{ ui.icon("camera") }}<span id="picked">{{ "Фото приложено" if photos else "Нужно фото" if item.need_photo else "Приложить фото" }}</span><input type="file" name="photo" accept="image/*" capture="environment"></label>
-<button class="btn" type="button" id="create">Создать задачу</button></dialog></form>
-{% if item.need_photo and not photos %}<dialog id="need" aria-labelledby="needh"><h2 id="needh">Нужно фото</h2><p class="mut" style="margin-top:8px">Снимите, как есть. Потом смахните карточку вправо.</p>
-<form class="auto" method="post" action="{{ here }}/photo" enctype="multipart/form-data"><label class="btn">{{ ui.icon("camera") }}<span data-wait="Отправляю">Снять</span><input type="file" name="photo" accept="image/*" capture="environment"></label></form>
-<form method="dialog"><button class="lnk">Не сейчас</button></form></dialog>{% endif %}
+<label class="btn sec" id="shot">{{ ui.icon("camera") }}<span id="picked">{{ "Фото приложено" if photos else "Нужно фото" if item.need_photo else "Приложить фото" }}</span><input type="file" name="photo" accept="image/*" capture="environment"></label>
+<button class="btn" type="button" id="create">Создать задачу</button><button class="lnk" type="button" data-close>Отмена</button></dialog></form>
+{% if item.need_photo and not photos %}<dialog id="need" aria-labelledby="needh"><h2 id="needh">Нужно фото</h2><p class="mut" style="margin-top:8px">Снимите, как есть, и пойдём к следующему вопросу.</p>
+<form class="auto" method="post" action="{{ here }}" enctype="multipart/form-data"><input type="hidden" name="answer" value="yes"><label class="btn">{{ ui.icon("camera") }}<span data-wait="Отправляю">Снять</span><input type="file" name="photo" accept="image/*" capture="environment"></label></form>
+<button class="lnk" type="button" data-close>Не сейчас</button></dialog>{% endif %}
 {% endif %}
 {% endblock %}
 {% block script %}{% if not expiry %}<script src="{{ url('/static/audit.js') }}"></script>{% endif %}{% endblock %}

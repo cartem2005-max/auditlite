@@ -271,3 +271,57 @@ def test_no_twins_and_no_simple_passwords(new_client):
         assert "легко подобрать" in page.text, simple
         assert "легко подобрать" in client.post("/app/points", data={"name": "Новая", "password": simple}).text
     assert one("SELECT COUNT(*) FROM users")[0] == 2
+
+
+# --- на чём споткнулся живой человек при первой проверке ---
+
+def start(client):
+    register(client)
+    client.post("/app/audits", data={"point_id": 1, "template_id": 1})
+
+
+def test_date_is_read_only_where_it_is_asked(new_client, picture, monkeypatch):
+    """Фото витрины включало «Читаю дату», и с вопроса было не уйти."""
+    from app import reader
+    client = new_client()
+    start(client)
+    monkeypatch.setattr(reader, "enabled", lambda: True)
+    monkeypatch.setattr(reader, "read", lambda _: 1 / 0)
+    pos = one("SELECT pos FROM audit_items WHERE need_photo=1 AND kind!='expiry'")[0]
+    assert "Читаю дату" not in client.post(f"/app/audits/1/{pos}/photo", files=picture).text
+    assert client.post(f"/app/audits/1/{pos}/read").status_code == 200
+
+
+def test_photo_after_yes_answers_the_question(new_client, picture):
+    client = new_client()
+    start(client)
+    pos = one("SELECT pos FROM audit_items WHERE need_photo=1 AND kind!='expiry'")[0]
+    page = client.post(f"/app/audits/1/{pos}", data={"answer": "yes"}, files=picture)
+    assert page.url.path == f"/app/audits/1/{pos + 1}"
+    assert one("SELECT answer FROM audit_items WHERE pos=?", pos)[0] == "yes" and one("SELECT COUNT(*) FROM photos")[0] == 1
+
+
+def test_fixing_one_answer_returns_to_the_list(new_client):
+    client = new_client()
+    start(client)
+    for pos in range(1, 12):
+        page = client.post(f"/app/audits/1/{pos}", data={"answer": "na"})
+        assert page.url.path == ("/app/audits/1/finish" if pos == 11 else f"/app/audits/1/{pos + 1}")
+    assert client.post("/app/audits/1/3", data={"answer": "yes"}).url.path == "/app/audits/1/finish"
+
+
+def test_done_keeps_the_typed_bakery(new_client):
+    client = new_client()
+    register(client)
+    assert client.post("/app/start/done", data={"name": "Мира, 18", "password": "mira-hleb-4"}).url.path == "/app"
+    assert [r["name"] for r in rows("SELECT name FROM points ORDER BY id")] == ["Лесная", "Мира, 18"]
+    assert "Напишите название" in client.post("/app/start/done", data={"password": "mira-hleb-4"}).text
+    client.post("/app/start/done", data={"name": "", "password": ""})
+    assert one("SELECT COUNT(*) FROM points")[0] == 2
+
+
+def test_bakery_enters_by_its_name(new_client):
+    client = new_client()
+    register(client, point="Лесная, 4")
+    assert enter(client, "Лесная, 4", "smena-hleb-3").url.path == "/my"
+    assert enter(client, "lesnaya-4", "smena-hleb-3").url.path == "/my"

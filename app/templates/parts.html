@@ -10,6 +10,8 @@
 <p class="meter" aria-live="polite"><i></i><span>От 8 знаков, буквы и цифры</span></p>{% endmacro %}
 {% macro bakery() %}<label>Название или адрес<input name="name" required maxlength="80" autocomplete="off"></label>
 {{ password("Пароль для сотрудников") }}{% endmacro %}
+{% macro invite(login) %}<h2>Вход для пекарни</h2><div class="fact"><span>Логин</span><b>{{ login or "Ещё нет" }}</b></div>
+{% if login %}<button class="btn sec" type="button" data-invite="{{ url('/login?as=staff') }}" data-login="{{ login }}">Передать пекарне</button>{% endif %}{% endmacro %}
 {% macro back(path, text) %}<a class="back" href="{{ url(path) }}">{{ icon("back") }}{{ text }}</a>{% endmacro %}
 {% macro score(value, wide=True) %}{% if value is none %}<h1 style="margin-top:12px">Нет оценки</h1>{% else %}<div class="num">{{ value }}</div><p class="mut">баллов из 100</p><div class="bar"><b style="width:{{ value }}%"></b></div>{% endif %}{% endmacro %}
 {% macro push(path, title, text) %}<a class="push" href="{{ url(path) }}"><span class="mark">{{ mark() }}</span><span><b>{{ title }}</b><small>{{ text }}</small></span>{{ icon("right") }}</a>{% endmacro %}

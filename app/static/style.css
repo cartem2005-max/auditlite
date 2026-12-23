@@ -19,6 +19,7 @@ input[type=file]{position:absolute;width:1px;height:1px;min-height:0;padding:0;o
 .btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:60px;margin:12px 0 0;padding:14px 20px;border:0;border-radius:18px;background:var(--ink);color:#fff;font-weight:600;font-size:18px;letter-spacing:-.01em;text-align:center;text-decoration:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .35s var(--ease),opacity .2s}
 .btn:active{transform:scale(.97)}.btn.sec{background:var(--soft);color:var(--ink)}.btn.no{background:var(--acc)}.btn.wh{background:#fff;color:var(--ink)}
 .lnk{display:block;min-height:48px;padding:11px;margin:4px auto 0;border:0;background:none;color:var(--mut);font-weight:500;text-decoration:none;text-align:center;cursor:pointer}
+h2:focus{outline:none}.want{box-shadow:inset 0 0 0 2px var(--acc);animation:nudge .3s}@keyframes nudge{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .busy{opacity:.55;pointer-events:none}
 :focus-visible,.btn:focus-within{outline:3px solid var(--ink);outline-offset:3px}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -41,7 +42,7 @@ details{margin-top:18px}summary{min-height:48px;padding:12px 0;font-weight:500;c
 /* карточка */
 .deck{height:100dvh;overflow:hidden;touch-action:pan-y}@media(min-width:600px){.deck{height:min(880px,calc(100dvh - 32px));min-height:0}}
 .stack{position:relative;flex:1;min-height:250px;--p:0}
-.card{position:absolute;inset:0;border-radius:28px;background:#fff;box-shadow:0 0 0 1px var(--line),0 24px 50px -30px #0004;overflow:hidden;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;transition:transform .6s var(--ease)}
+.card{position:absolute;inset:0;border-radius:28px;background:#fff;box-shadow:0 0 0 1px var(--line),0 24px 50px -30px #0004;overflow:hidden;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;transition:transform .4s var(--ease)}
 .card.next{transform:scale(calc(.94 + .06*var(--p))) translateY(calc(16px - 16px*var(--p)))}.card.drag{transition:none;cursor:grabbing}.card.can{cursor:grab}
 .pic{position:relative;flex:1;min-height:0;background:var(--soft);overflow:hidden}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}.pic .real{object-fit:cover}.pic .carton{object-fit:cover;filter:grayscale(1)}
 .txt{padding:20px 22px 22px}.txt p{margin-top:8px;color:var(--mut);font-size:16px}
@@ -83,7 +84,7 @@ dialog::backdrop{background:#0b0b0c73;animation:dim .3s}@keyframes dim{from{opac
 .steps li{font-size:0}.steps{margin-bottom:18px}
 .dark{background:var(--ink);color:#fff;--mut:#a1a1aa;--line:#2c2c30;--acct:#ff7a4f}.dark .steps .done::before,.dark .steps .now::before{background:#fff}.dark :focus-visible,.dark .btn:focus-within{outline-color:#fff}.dark .ph{background:#1a1a1c}
 .fact{display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);color:var(--mut)}.fact b{font-weight:600;color:var(--ink);text-align:right}.fact .hot{color:var(--acct)}
-.next{margin-top:26px;padding:20px;border-radius:22px;box-shadow:0 0 0 1px var(--line)}.next b{font-weight:600}.next p{margin-top:4px}
+.next:not(.card){margin-top:26px;padding:20px;border-radius:22px;box-shadow:0 0 0 1px var(--line)}.next b{font-weight:600}.next p{margin-top:4px}
 .shot{position:relative}.shot span{position:absolute;left:14px;top:26px;padding:6px 13px;border-radius:12px;background:#fff;color:var(--ink);font-weight:600;font-size:15px}
 .push{display:flex;gap:12px;align-items:center;padding:14px;border-radius:22px;background:var(--ink);color:#fff;text-decoration:none;margin-bottom:22px;animation:drop .8s .25s var(--ease) both}.push>span+span{flex:1}.push .mark{width:42px;height:42px;padding:9px;border-radius:12px;background:#fff;color:var(--ink);flex:none}.push b{font-weight:600;font-size:15px}.push small{color:#c9c9cf}
 .dark .push{background:#fff;color:#0b0b0c;margin-bottom:22px}.dark .push .mark{background:#0b0b0c;color:#fff}.dark .push small{color:#55555c}

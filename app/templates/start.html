@@ -7,7 +7,7 @@
 {% if points %}<ul class="rows">{% for p in points %}<li class="row"><span><b>{{ p.name }}</b><small>Логин: {{ p.login or "нет" }}</small></span></li>{% endfor %}</ul>{% endif %}
 <form method="post" action="{{ url('/app/points') }}"><input type="hidden" name="start" value="1">
 {{ ui.bakery() }}
-<button class="btn {{ 'sec' if points }}">{{ "Добавить ещё одну" if points else "Добавить пекарню" }}</button></form>
+<button class="btn {{ 'sec' if points }}">{{ "Добавить ещё одну" if points else "Добавить пекарню" }}</button>
 <div class="grow"></div>
-{% if points %}<form method="post" action="{{ url('/app/start/done') }}"><button class="btn" style="margin-top:24px">Готово</button></form>{% endif %}
+{% if points %}<button class="btn" style="margin-top:24px" formaction="{{ url('/app/start/done') }}" formnovalidate data-done>Готово</button>{% endif %}</form>
 {% endblock %}

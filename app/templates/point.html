@@ -11,8 +11,7 @@
 <ul class="rows">{% for a in audits %}
 <li><a class="row" href="{{ url('/r/' + a.report_token) }}"><span><b>{{ a.finished_at|day }}</b></span><span class="s">{{ a.score if a.score is not none else "нет" }}</span></a></li>
 {% else %}<li class="row mut">Ещё не проверяли</li>{% endfor %}</ul>
-<h2>Вход для пекарни</h2>
-<div class="fact"><span>Логин</span><b>{{ point.login or "Ещё нет" }}</b></div>
+{{ ui.invite(point.login) }}
 <details {{ "open" if not point.login }}><summary>{{ "Сменить пароль" if point.login else "Создать вход" }}</summary>
 <form method="post" action="{{ url('/app/points/%d/password' % point.id) }}">{{ ui.password("Новый пароль") }}
 <button class="btn sec">{{ "Сменить" if point.login else "Создать" }}</button></form></details>

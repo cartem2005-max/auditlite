@@ -193,7 +193,7 @@ def login_form(request: Request, con: Db, role: Role = ""):
 
 @web.post("/login")
 def login(request: Request, con: Db, email: Annotated[str, Form()], password: Annotated[str, Form()], role: Role = ""):
-    email, place = email.strip().lower(), guard.visitor(request)
+    email, place = service.typed_login(email), guard.visitor(request)
     if not guard.login_allowed(email, place):
         return page(request, "auth.html", 429, mode="login", role=role, error=guard.WAIT, email=email)
     user = con.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
@@ -220,7 +220,12 @@ def start_points(request: Request, con: Db, company: Company, error: Said):
 
 
 @web.post("/app/start/done")
-def start_done(con: Db, company: Company):
+def start_done(con: Db, company: Company, name: Annotated[str, Form()] = "", password: Annotated[str, Form()] = ""):
+    if name.strip() or password:  # пекарню вписали и сразу нажали «Готово»: она не должна пропасть
+        try:
+            service.add_point(con, company["id"], name, service.new_password(password))
+        except service.ServiceError as error:
+            return refuse(con, "/app/start", error)
     db.lock(con)
     if not con.execute("SELECT 1 FROM templates WHERE company_id=?", (company["id"],)).fetchone():
         service.create_template(con, company["id"], bakery.CHECKLIST_NAME, bakery.CHECKLIST)
@@ -374,7 +379,7 @@ def question(request: Request, con: Db, company: Company, audit_id: int, pos: in
     following = con.execute("SELECT * FROM audit_items WHERE audit_id=? AND pos=?", (audit_id, pos + 1)).fetchone()
     return page(request, "question.html", company=company, audit=audit, item=item, point=point, total=total,
                 photos=pics, reads=reads, following=following, error=error,
-                pending=pending, tried=tried, scan=bool(pending and not tried and reader.enabled()),
+                pending=pending, tried=tried, scan=bool(item["kind"] == "expiry" and pending and not tried and reader.enabled()),
                 due=due, now=now, quick=[(name, at) for name, at in quick if at > now])
 
 
@@ -395,8 +400,10 @@ def answer(con: Db, company: Company, audit_id: int, pos: int, answer: Annotated
         if saved:
             photos.drop(con, saved)
         return refuse(con, f"/app/audits/{audit_id}/{pos}", error)
+    # всё отвечено, значит человек вернулся поправить один пункт: остальные второй раз не показываем
+    more = con.execute("SELECT 1 FROM audit_items WHERE audit_id=? AND answer IS NULL", (audit_id,)).fetchone()
     last = con.execute("SELECT MAX(pos) FROM audit_items WHERE audit_id=?", (audit_id,)).fetchone()[0]
-    return go(f"/app/audits/{audit_id}/{pos + 1}" if pos < last else f"/app/audits/{audit_id}/finish")
+    return go(f"/app/audits/{audit_id}/{pos + 1}" if more and pos < last else f"/app/audits/{audit_id}/finish")
 
 
 @web.post("/app/audits/{audit_id}/{pos}/photo")
@@ -430,7 +437,7 @@ def read_date(con: Db, company: Company, audit_id: int, pos: int):
     audit, item = own_item(con, audit_id, pos, company["id"])
     here = f"/app/audits/{audit_id}/{pos}"
     photo = con.execute("SELECT * FROM photos WHERE audit_item_id=? ORDER BY id DESC LIMIT 1", (item["id"],)).fetchone()
-    if photo and reader.enabled():
+    if photo and item["kind"] == "expiry" and reader.enabled():
         try:
             service.read_photo(con, company["id"], item, photo, own(con, "points", audit["point_id"], company["id"])["tz"])
         except service.ServiceError as error:

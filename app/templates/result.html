@@ -25,7 +25,7 @@
 <div class="grow"></div>
 <h1 style="font-size:40px">Проверка закончена</h1>
 <p class="mut" style="margin-top:12px">{{ point.name }}{% if audit.score is not none %}, {{ audit.score }} из 100{% endif %}. {% if tasks %}Замечания отправлены в пекарню. Когда их исправят, вы увидите это на главном экране.{% else %}Замечаний нет.{% endif %}</p>
-{% if tasks %}{{ list() }}{% endif %}
+{% if tasks %}{{ list() }}{{ ui.invite(point.login) }}{% endif %}
 <div class="grow"></div>
 <a class="btn" style="margin-top:20px" href="{{ url('/app') }}">Готово</a><a class="lnk" href="{{ url('/r/' + audit.report_token) }}">Открыть отчёт</a>
 {% endif %}

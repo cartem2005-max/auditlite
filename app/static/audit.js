@@ -25,7 +25,8 @@ function choose(answer) {
   if (answer !== 'na') card.querySelector(answer === 'no' ? '.veil.n' : '.veil.y').style.opacity = 1;
   stack.style.setProperty('--p', 1);
   card.style.transform = answer === 'na' ? 'translateY(-120%)' : `translateX(${side * 135}%) rotate(${side * 14}deg)`;
-  setTimeout(() => (answer === 'no' && no ? no.showModal() : send(answer)), 300);
+  // ответ уходит, пока карточка ещё летит: на медленной связи ждать меньше
+  setTimeout(() => (answer === 'no' && no ? no.showModal() : send(answer)), 200);
 }
 
 if (card) {
@@ -65,6 +66,10 @@ if (card) {
 no?.addEventListener('close', settle);
 $('#create')?.addEventListener('click', () => {
   if (!form.reportValidity()) return;
+  if (need && !no.querySelector('input[type=file]').files.length) {
+    $('#picked').textContent = 'Сначала снимите фото';
+    return $('#shot').classList.add('want');
+  }
   no.removeEventListener('close', settle); send('no');
 });
-no?.querySelector('input[type=file]')?.addEventListener('change', e => { $('#picked').textContent = e.target.files.length ? 'Фото приложено' : 'Приложить фото'; });
+no?.querySelector('input[type=file]')?.addEventListener('change', e => { $('#picked').textContent = e.target.files.length ? 'Фото приложено' : need ? 'Нужно фото' : 'Приложить фото'; $('#shot').classList.remove('want'); });

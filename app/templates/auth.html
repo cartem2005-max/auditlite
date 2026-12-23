@@ -10,7 +10,7 @@
 {% if mode == "signup" %}<label>Как называется ваша сеть<input name="company" required maxlength="80" value="{{ company_name or '' }}"></label>{% endif %}
 {% if mode == "signup" %}<label>Как вас зовут<input name="name" required maxlength="80" autocomplete="given-name" value="{{ name or '' }}"></label>{% endif %}
 {% if mode == "signup" or role == "checker" %}<label>Почта<input name="email" type="email" {{ "data-typo" if mode == "signup" }} required autocomplete="email" value="{{ email or '' }}"></label>
-{% else %}<label>{{ "Логин пекарни" if role == "staff" else "Почта или логин пекарни" }}<input name="email" required autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ email or '' }}"></label>{% endif %}
+{% else %}<label>{{ "Логин или название пекарни" if role == "staff" else "Почта или логин пекарни" }}<input name="email" required autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ email or '' }}"></label>{% endif %}
 {% if mode == "signup" %}{{ ui.password("Пароль", True) }}{% else %}<label>Пароль<input name="password" type="password" required autocomplete="current-password"></label>{% endif %}
 <div class="grow"></div>
 <button class="btn {{ 'wh' if role == "staff" }}" style="margin-top:24px">{{ "Дальше" if mode == "signup" else "Войти" }}</button>

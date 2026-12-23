@@ -4,18 +4,35 @@ document.querySelectorAll('form.auto select').forEach(i => i.addEventListener('c
 document.addEventListener('submit', e => {
   if (e.target.dataset.sent) return e.preventDefault();
   e.target.dataset.sent = '1';
-  e.target.querySelectorAll('.btn').forEach(b => b.classList.add('busy'));
+  if (e.target.id !== 'answer' || document.querySelector('dialog[open]')) e.target.querySelectorAll('.btn').forEach(b => b.classList.add('busy'));
   const label = e.target.querySelector('[data-wait]');
   if (label) label.textContent = label.dataset.wait;
 });
 document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.open).showModal()));
+// Шторку закрывает кнопка или нажатие мимо неё.
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d && e.clientY < d.getBoundingClientRect().top) d.close(); }));
+// «Готово» с начатой пекарней сохраняет и её, поэтому поля проверяются.
+document.querySelector('[data-done]')?.addEventListener('click', e => { e.target.formNoValidate = ![...e.target.form.querySelectorAll('input:not([type=hidden])')].some(i => i.value.trim()); });
+// Логин пекарне: на телефоне через «Поделиться», на компьютере в буфер.
+document.querySelectorAll('[data-invite]').forEach(b => b.addEventListener('click', async () => {
+  const text = `Замечания по проверке: ${location.origin}${b.dataset.invite}\nЛогин: ${b.dataset.login}\nПароль скажет управляющий`;
+  try {
+    if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ text });
+    await navigator.clipboard.writeText(text);
+    b.textContent = 'Скопировано';
+  } catch (error) { if (error.name !== 'AbortError') b.textContent = 'Не вышло, перепишите логин'; }
+}));
 addEventListener('pageshow', () => document.querySelectorAll('form[data-sent]').forEach(f => { delete f.dataset.sent; f.querySelectorAll('.busy').forEach(b => b.classList.remove('busy')); }));
 // Быстрый выбор срока: кнопка подсвечена, пока в поле стоит её дата.
 {
   const due = document.getElementById('due'), quick = document.querySelectorAll('[data-due]');
   const mark = () => quick.forEach(b => b.classList.toggle('on', b.dataset.due === due.value));
   quick.forEach(b => b.addEventListener('click', () => { due.value = b.dataset.due; mark(); }));
-  if (due) { due.addEventListener('input', mark); mark(); }
+  if (due) {
+    due.addEventListener('input', mark); mark();
+    due.addEventListener('click', () => { try { due.showPicker(); } catch { /* старый браузер: дата набирается руками */ } });
+  }
 }
 // Фото уже на месте: чтение даты начинается само.
 document.getElementById('read')?.requestSubmit();

@@ -66,10 +66,20 @@ def add_checker(con, company_id: int, name: str, email: str, password: str) -> i
     return add_user(con, company_id, name, CHECKER, email, password)
 
 
+def _latin(name: str) -> str:
+    latin = "".join(LATIN.get(letter, letter) for letter in name.lower())
+    return re.sub(r"[^a-z0-9]+", "-", latin).strip("-")[:24].strip("-")
+
+
+def typed_login(text: str) -> str:
+    """Вместо логина можно набрать название пекарни: «Лесная, 4» это lesnaya-4."""
+    text = text.strip().lower()
+    return text if "@" in text or re.fullmatch(r"[a-z0-9-]*", text) else _latin(text)
+
+
 def make_login(con, name: str) -> str:
     """«Лесная, 4» превращается в lesnaya-4. Если логин занят, в конце добавляются цифры."""
-    latin = "".join(LATIN.get(letter, letter) for letter in name.lower())
-    base = re.sub(r"[^a-z0-9]+", "-", latin).strip("-")[:24].strip("-") or "pekarnya"
+    base = _latin(name) or "pekarnya"
     login, size = base, 2
     while con.execute("SELECT 1 FROM users WHERE email=?", (login,)).fetchone():
         login = f"{base}-{secrets.randbelow(9 * 10 ** size) + 10 ** size}"

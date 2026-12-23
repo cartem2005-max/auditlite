@@ -31,7 +31,7 @@ def short_time(value: str | None) -> str:
     return datetime.fromisoformat(value).strftime("%d.%m, %H:%M") if value else ""
 
 
-view.env.globals.update(url=url, picture=picture, app_name=config.APP_NAME)
+view.env.globals.update(url=url, picture=picture, app_name=config.APP_NAME, weak=security.WEAK)
 view.env.filters.update(day=short_date, moment=short_time)
 
 
@@ -80,7 +80,7 @@ Company = only(service.CHECKER)  # компания, в которую вошё�
 Staff = only(service.STAFF)
 
 
-def page(request: Request, name: str, status: int = 200, **data) -> HTMLResponse:
+def page(request: Request, name: str, /, status: int = 200, **data) -> HTMLResponse:
     return view.TemplateResponse(request, name, data, status_code=status)
 
 
@@ -146,7 +146,7 @@ def signup(request: Request, con: Db, company: Annotated[str, Form()], name: Ann
         if not company.strip():
             raise service.ServiceError("Напишите название сети")
         company_id = db.insert(con, "companies", name=company.strip()[:80], created_at=db.utcnow())
-        user_id = service.add_checker(con, company_id, name, email, password)
+        user_id = service.add_checker(con, company_id, name, email, service.new_password(password))
     except service.ServiceError as error:
         con.rollback()
         return page(request, "auth.html", 400, mode="signup", error=str(error), email=email, company_name=company, name=name)
@@ -210,7 +210,7 @@ def dashboard(request: Request, con: Db, company: Company, error: str = ""):
 def add_point(con: Db, company: Company, name: Annotated[str, Form()], password: Annotated[str, Form()],
               start: Annotated[bool, Form()] = False):
     try:
-        point_id = service.add_point(con, company["id"], name, password)
+        point_id = service.add_point(con, company["id"], name, service.new_password(password))
     except service.ServiceError as error:
         return refuse(con, "/app/start" if start else "/app", error)
     return go("/app/start" if start else f"/app/points/{point_id}")
@@ -220,7 +220,7 @@ def add_point(con: Db, company: Company, name: Annotated[str, Form()], password:
 def point_password(con: Db, company: Company, point_id: int, password: Annotated[str, Form()]):
     point = own(con, "points", point_id, company["id"])
     try:
-        service.set_point_password(con, point, password)
+        service.set_point_password(con, point, service.new_password(password))
     except service.ServiceError as error:
         return refuse(con, f"/app/points/{point_id}", error)
     return go(f"/app/points/{point_id}")

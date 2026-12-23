@@ -7,6 +7,13 @@ from datetime import datetime, timedelta, timezone
 from .db import insert
 
 SESSION_DAYS = 14
+WEAK = ("1234", "4321", "qwer", "йцук", "passw", "parol", "пароль", "abcd", "admin", "1111", "0000")
+
+
+def weak_password(password: str) -> bool:
+    """Такие подбирают первыми. То же правило сразу показывает полоска под полем (send.js)."""
+    low = password.lower()
+    return len(password) < 8 or len(set(low)) < 5 or password.isdigit() or any(w in low for w in WEAK)
 
 
 def hash_password(password: str) -> str:

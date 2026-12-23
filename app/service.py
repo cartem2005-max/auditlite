@@ -34,12 +34,20 @@ def event(con: sqlite3.Connection, company_id: int, kind: str) -> None:
 
 # --- входы ---
 
+def new_password(password: str) -> str:
+    if len(password) < 8:
+        raise ServiceError("Пароль от 8 знаков")
+    if security.weak_password(password):
+        raise ServiceError("Такой пароль легко подобрать. Смешайте буквы и цифры")
+    return password
+
+
 def add_user(con, company_id: int, name: str, role: str, email: str, password: str) -> int:
     """Проверяющий входит под своей почтой, пекарня под логином, одним на всю смену."""
     if len(password) < 8:
         raise ServiceError("Пароль от 8 знаков")
     if con.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
-        raise ServiceError("Такая почта уже есть")
+        raise ServiceError("С этой почтой уже есть учётка, войдите в неё")
     return insert(con, "users", company_id=company_id, name=name, role=role, email=email,
                   password_hash=security.hash_password(password), created_at=utcnow())
 
@@ -67,6 +75,8 @@ def add_point(con, company_id: int, name: str, password: str) -> int:
     name = name.strip()[:80]
     if not name:
         raise ServiceError("Напишите название или адрес")
+    if " ".join(name.lower().split()) in {" ".join(p["name"].lower().split()) for p in point_list(con, company_id)}:
+        raise ServiceError("Такая пекарня у вас уже есть")
     account = add_user(con, company_id, name, STAFF, make_login(con, name), password)
     return insert(con, "points", company_id=company_id, name=name, user_id=account)
 
@@ -77,8 +87,6 @@ def set_point_password(con, point: sqlite3.Row, password: str) -> None:
         account = add_user(con, point["company_id"], point["name"], STAFF, make_login(con, point["name"]), password)
         con.execute("UPDATE points SET user_id=? WHERE id=?", (account, point["id"]))
         return
-    if len(password) < 8:
-        raise ServiceError("Пароль от 8 знаков")
     con.execute("UPDATE users SET password_hash=? WHERE id=?", (security.hash_password(password), point["user_id"]))
     con.execute("DELETE FROM sessions WHERE user_id=?", (point["user_id"],))
 

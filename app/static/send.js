@@ -18,3 +18,43 @@ addEventListener('pageshow', () => document.querySelectorAll('form[data-sent]').
 }
 // Фото уже на месте: чтение даты начинается само.
 document.getElementById('read')?.requestSubmit();
+// Надёжность пароля видно, пока его набирают. Слабый сервер тоже не примет.
+document.querySelectorAll('[data-weak]').forEach(input => {
+  const meter = input.closest('label').nextElementSibling, bar = meter.querySelector('i'), text = meter.querySelector('span'), hint = text.textContent;
+  input.addEventListener('input', () => {
+    const p = input.value, low = p.toLowerCase();
+    const weak = new Set(low).size < 5 || /^\d+$/.test(p) || input.dataset.weak.split(' ').some(w => low.includes(w));
+    const kinds = [/\p{Ll}/u, /\p{Lu}/u, /\d/, /[^\p{L}\d]/u].filter(r => r.test(p)).length;
+    const [width, label] = !p ? [0, hint] : p.length < 8 ? [Math.min(p.length, 7) / 24, `Ещё знаков: ${8 - p.length}`]
+      : weak ? [.33, 'Слабый, легко подобрать'] : p.length > 11 && kinds > 1 || p.length > 9 && kinds > 2 ? [1, 'Надёжный'] : [.66, 'Нормальный'];
+    bar.style.setProperty('--w', width);
+    text.textContent = label;
+    meter.classList.toggle('bad', p.length > 7 && weak);
+    input.setCustomValidity(p.length > 7 && weak ? 'Такой пароль легко подобрать. Смешайте буквы и цифры' : '');
+  });
+});
+// Опечатка в почте: gmaul.com вместо gmail.com. Подсказываем, решает человек.
+{
+  const known = ['gmail.com', 'mail.ru', 'yandex.ru', 'ya.ru', 'bk.ru', 'inbox.ru', 'list.ru', 'rambler.ru', 'icloud.com', 'outlook.com', 'hotmail.com', 'yahoo.com'];
+  const far = (a, b) => {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] !== b[j - 1]));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+    return d[a.length][b.length];
+  };
+  document.querySelectorAll('input[type=email][data-typo]').forEach(input => {
+    const tip = Object.assign(document.createElement('button'), { type: 'button', className: 'typo', hidden: true });
+    input.closest('label').after(tip);
+    const check = () => {
+      const [name, host = ''] = input.value.trim().toLowerCase().split('@');
+      const near = host && !known.includes(host) && known.find(k => far(host, k) <= (k.length > 7 ? 2 : 1));
+      tip.hidden = !near;
+      if (near) { tip.textContent = `Исправить на ${name}@${near}`; tip.onclick = () => { input.value = `${name}@${near}`; tip.hidden = true; }; }
+    };
+    input.addEventListener('change', check);
+    input.addEventListener('input', () => { tip.hidden = true; });
+  });
+}

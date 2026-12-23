@@ -14,7 +14,7 @@
 <h2>Вход для пекарни</h2>
 <div class="fact"><span>Логин</span><b>{{ point.login or "Ещё нет" }}</b></div>
 <details {{ "open" if not point.login }}><summary>{{ "Сменить пароль" if point.login else "Создать вход" }}</summary>
-<form method="post" action="{{ url('/app/points/%d/password' % point.id) }}"><label>Новый пароль, от 8 знаков<input name="password" required minlength="8" autocomplete="off"></label>
+<form method="post" action="{{ url('/app/points/%d/password' % point.id) }}">{{ ui.password("Новый пароль") }}
 <button class="btn sec">{{ "Сменить" if point.login else "Создать" }}</button></form></details>
 <div class="grow"></div>
 {% for t in templates %}<form method="post" action="{{ url('/app/audits') }}"><input type="hidden" name="point_id" value="{{ point.id }}"><input type="hidden" name="template_id" value="{{ t.id }}">

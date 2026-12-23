@@ -6,8 +6,10 @@
 {% macro checker(now) %}{{ steps("Проверяющий", ("Вопросы", "Ответы", "Итог"), now) }}{% endmacro %}
 {% macro staff(now) %}{{ steps("Пекарня", ("Замечания", "Исправление", "Подтверждение"), now) }}{% endmacro %}
 {% macro setup(now) %}{{ steps("Подключение", ("Сеть", "Пекарни"), now) }}{% endmacro %}
+{% macro password(label, hidden=False) %}<label>{{ label }}<input name="password" {% if hidden %}type="password" autocomplete="new-password"{% else %}autocomplete="off" autocapitalize="none" spellcheck="false"{% endif %} required minlength="8" data-weak="{{ weak|join(" ") }}"></label>
+<p class="meter" aria-live="polite"><i></i><span>От 8 знаков, буквы и цифры</span></p>{% endmacro %}
 {% macro bakery() %}<label>Название или адрес<input name="name" required maxlength="80" autocomplete="off"></label>
-<label>Пароль для сотрудников, от 8 знаков<input name="password" required minlength="8" autocomplete="off"></label>{% endmacro %}
+{{ password("Пароль для сотрудников") }}{% endmacro %}
 {% macro back(path, text) %}<a class="back" href="{{ url(path) }}">{{ icon("back") }}{{ text }}</a>{% endmacro %}
 {% macro score(value, wide=True) %}{% if value is none %}<h1 style="margin-top:12px">Нет оценки</h1>{% else %}<div class="num">{{ value }}</div><p class="mut">баллов из 100</p><div class="bar"><b style="width:{{ value }}%"></b></div>{% endif %}{% endmacro %}
 {% macro push(path, title, text) %}<a class="push" href="{{ url(path) }}"><span class="mark">{{ mark() }}</span><span><b>{{ title }}</b><small>{{ text }}</small></span>{{ icon("right") }}</a>{% endmacro %}

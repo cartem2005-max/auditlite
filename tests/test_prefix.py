@@ -6,7 +6,7 @@ import sys
 CODE = """
 from fastapi.testclient import TestClient
 from app.main import app
-ANNA = {"email": "anna@pekarni.test", "password": "test-password"}
+ANNA = {"email": "anna@pekarni.test", "password": "hleb-sol-7"}
 with TestClient(app, base_url="https://example.com") as c:
     assert c.get("/audit/health").json() == {"status": "ok"}
     assert c.get("/audit").url.path == "/audit/"
@@ -21,6 +21,6 @@ with TestClient(app, base_url="https://example.com") as c:
 
 
 def test_works_under_a_path(tmp_path):
-    env = {**os.environ, "BASE_PATH": "/audit", "COOKIE_SECURE": "1", "READY_PASSWORD": "test-password", "DATA_DIR": str(tmp_path)}
+    env = {**os.environ, "BASE_PATH": "/audit", "COOKIE_SECURE": "1", "READY_PASSWORD": "hleb-sol-7", "DATA_DIR": str(tmp_path)}
     done = subprocess.run([sys.executable, "-W", "ignore", "-c", CODE], env=env, capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr

@@ -5,13 +5,13 @@ from app import bakery, config, db
 
 
 def register(client, email="a@example.com", point="Лесная"):
-    page = client.post("/signup", data={"company": "Хлеб", "name": "Анна", "email": email, "password": "12345678"})
+    page = client.post("/signup", data={"company": "Хлеб", "name": "Анна", "email": email, "password": "anna-hleb-2"})
     assert page.url.path == "/app/start"
-    client.post("/app/points", data={"name": point, "password": "87654321"})
+    client.post("/app/points", data={"name": point, "password": "smena-hleb-3"})
     client.post("/app/templates/bakery")
 
 
-def enter(client, email, password="test-password"):
+def enter(client, email, password="hleb-sol-7"):
     client.post("/logout")
     return client.post("/login", data={"email": email, "password": password})
 
@@ -70,7 +70,7 @@ def test_two_people_from_check_to_confirmation(new_client, picture):
     """Проверяющий находит просрочку, пекарня исправляет под своим входом, проверяющий подтверждает."""
     client, staff = new_client(), new_client()
     register(client)
-    page = staff.post("/login", data={"email": "lesnaya", "password": "87654321"})
+    page = staff.post("/login", data={"email": "lesnaya", "password": "smena-hleb-3"})
     assert page.url.path == "/my" and "Всё исправлено" in page.text
 
     base = pass_audit(client, picture, date.today() - timedelta(days=5))
@@ -138,7 +138,7 @@ def test_strangers_see_nothing(new_client, picture):
 
 def test_ready_network_is_filled(new_client, monkeypatch):
     """Заполненная сеть появляется один раз, в ней проверяющий и вход у каждой пекарни."""
-    monkeypatch.setattr(config, "READY_PASSWORD", "test-password")
+    monkeypatch.setattr(config, "READY_PASSWORD", "hleb-sol-7")
     client, staff = new_client(), new_client()
     assert one("SELECT COUNT(*) FROM users")[0] == 6 and one("SELECT COUNT(*) FROM companies")[0] == 1
     page = enter(client, bakery.READY_CHECKER)
@@ -196,10 +196,10 @@ def test_point_without_an_entrance_gets_one(new_client):
     assert "нет входа" in client.post("/app/audits/1/send").text
     assert "Создать вход" in client.get("/app/points/1").text
     assert "от 8 знаков" in client.post("/app/points/1/password", data={"password": "123"}).text
-    client.post("/app/points/1/password", data={"password": "new-password"})
+    client.post("/app/points/1/password", data={"password": "bulka-s-9"})
     assert "Проверка закончена" in client.post("/app/audits/1/send").text
     login = one("SELECT login FROM point_list WHERE id=1")[0]
-    assert "Осталось исправить: 1 из 1" in enter(new_client(), login, "new-password").text
+    assert "Осталось исправить: 1 из 1" in enter(new_client(), login, "bulka-s-9").text
 
 
 def test_new_password_closes_old_entrances(new_client):
@@ -207,18 +207,18 @@ def test_new_password_closes_old_entrances(new_client):
     owner, shift, stranger = new_client(), new_client(), new_client()
     register(owner)
     register(stranger, "b@example.com")
-    assert enter(shift, "lesnaya", "87654321").url.path == "/my"
-    assert stranger.post("/app/points/1/password", data={"password": "hacked-password"}).status_code == 404
+    assert enter(shift, "lesnaya", "smena-hleb-3").url.path == "/my"
+    assert stranger.post("/app/points/1/password", data={"password": "vzlom-hleb-5"}).status_code == 404
     assert shift.get("/my").url.path == "/my"
-    owner.post("/app/points/1/password", data={"password": "new-password"})
+    owner.post("/app/points/1/password", data={"password": "bulka-s-9"})
     assert shift.get("/my").url.path == "/login"
-    assert "не подходят" in enter(shift, "lesnaya", "87654321").text
-    assert enter(shift, "Lesnaya ", "new-password").url.path == "/my"
+    assert "не подходят" in enter(shift, "lesnaya", "smena-hleb-3").text
+    assert enter(shift, "Lesnaya ", "bulka-s-9").url.path == "/my"
 
 
 def test_roles_do_not_mix(new_client, picture, monkeypatch):
     """У каждой роли свой вход: чужие страницы, задачи и учётки закрыты."""
-    monkeypatch.setattr(config, "READY_PASSWORD", "test-password")
+    monkeypatch.setattr(config, "READY_PASSWORD", "hleb-sol-7")
     client, stranger = new_client(), new_client()
     enter(client, bakery.READY_CHECKER)
     task = one("SELECT * FROM task_list WHERE status='open' AND account_id=(SELECT id FROM users WHERE email='mira-18')")
@@ -243,16 +243,31 @@ def test_new_network_is_set_up_step_by_step(new_client):
     """Регистрация, пекарни со входом, первая проверка. Без пекарен дальше не пускаем."""
     client = new_client()
     assert 'href="/signup"' in client.get("/").text
-    client.post("/signup", data={"company": "Хлеб", "name": "Пётр", "email": "p@example.com", "password": "12345678"})
+    client.post("/signup", data={"company": "Хлеб", "name": "Пётр", "email": "p@example.com", "password": "anna-hleb-2"})
     assert client.get("/app").url.path == "/app/start"
-    assert "Напишите название" in client.post("/app/points", data={"name": " ", "password": "87654321", "start": "1"}).text
+    assert "Напишите название" in client.post("/app/points", data={"name": " ", "password": "smena-hleb-3", "start": "1"}).text
     assert "от 8 знаков" in client.post("/app/points", data={"name": "Лесная", "password": "1", "start": "1"}).text
     assert one("SELECT COUNT(*) FROM users WHERE role='staff'")[0] == 0  # ничего не записалось наполовину
     for name, login in (("Лесная, 4", "lesnaya-4"), ("ул. Щорса 7/1", "ul-schorsa-7-1"), ("«»", "pekarnya")):
-        page = client.post("/app/points", data={"name": name, "password": "87654321", "start": "1"})
+        page = client.post("/app/points", data={"name": name, "password": "smena-hleb-3", "start": "1"})
         assert page.url.path == "/app/start" and f"Логин: {login}<" in page.text and "Готово" in page.text
 
     page = client.post("/app/start/done")
     client.post("/app/start/done")
     assert page.url.path == "/app" and "Начните с первой проверки" in page.text
     assert one("SELECT COUNT(*) FROM templates")[0] == 1
+
+
+def test_no_twins_and_no_simple_passwords(new_client):
+    """Вторая учётка на ту же почту, вторая такая же пекарня и пароль вроде 12345678 не проходят."""
+    client, again = new_client(), new_client()
+    register(client)
+    page = again.post("/signup", data={"company": "Ещё", "name": "Анна", "email": " A@Example.com ", "password": "anna-hleb-2"})
+    assert page.status_code == 400 and "уже есть учётка" in page.text and one("SELECT COUNT(*) FROM companies")[0] == 1
+    assert "уже есть" in client.post("/app/points", data={"name": " ЛЕСНАЯ ", "password": "smena-hleb-3"}).text
+    assert one("SELECT COUNT(*) FROM points")[0] == 1
+    for simple in ("12345678", "20261223", "qwerty12", "Password1", "aaaaaaab"):
+        page = again.post("/signup", data={"company": "Х", "name": "О", "email": "o@example.com", "password": simple})
+        assert "легко подобрать" in page.text, simple
+        assert "легко подобрать" in client.post("/app/points", data={"name": "Новая", "password": simple}).text
+    assert one("SELECT COUNT(*) FROM users")[0] == 2

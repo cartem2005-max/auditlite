@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import re
 import secrets
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -16,17 +17,24 @@ def weak_password(password: str) -> bool:
     return len(password) < 8 or len(set(low)) < 5 or password.isdigit() or any(w in low for w in WEAK)
 
 
+def like_login(password: str, login: str) -> bool:
+    """Vokzalnaya1 для пекарни vokzalnaya подберут первым."""
+    letters = [re.sub(r"[^a-zа-яё]", "", text.lower()) for text in (password, login.split("@")[0])]
+    return bool(letters[0]) and letters[0] == letters[1]
+
+
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     return salt.hex() + ":" + hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex()
 
 
 def check_password(password: str, stored: str) -> bool:
-    if not stored:  # без пароля войти нельзя
-        return False
     salt, digest = stored.split(":")
     probe = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1).hex()
     return hmac.compare_digest(probe, digest)
+
+
+NOBODY = hash_password(secrets.token_hex(16))  # с ним сверяем пароль, когда логина нет: ответ идёт столько же времени
 
 
 def _digest(token: str) -> str:
@@ -37,6 +45,7 @@ def open_session(con: sqlite3.Connection, user_id: int) -> str:
     """В базе лежит только отпечаток: утечка базы не даёт войти."""
     token = secrets.token_urlsafe(32)
     expires = (datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)).isoformat(timespec="seconds")
+    con.execute("DELETE FROM sessions WHERE expires_at<?", (datetime.now(timezone.utc).isoformat(timespec="seconds"),))
     insert(con, "sessions", token_hash=_digest(token), user_id=user_id, expires_at=expires)
     return token
 

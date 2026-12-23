@@ -2,6 +2,7 @@
 import base64
 import logging
 import re
+import threading
 import time
 from dataclasses import dataclass
 from datetime import date as Day
@@ -14,6 +15,8 @@ from . import config
 from .expiry import Label, with_year
 
 log = logging.getLogger("reader")
+WAIT = 5  # секунд ждём свободного места
+_seats = threading.BoundedSemaphore(4)  # больше четырёх чтений сразу заняли бы весь сервис
 
 PROMPT = """Ты читаешь дату на фотографии упаковки продукта. Твоя работа: только прочитать, что напечатано. Просрочен продукт или нет, решает программа.
 
@@ -99,6 +102,15 @@ def to_result(reading: Reading, **spent) -> Result:
 
 def read(jpeg: bytes, model: str | None = None) -> Result:
     """Любой сбой заканчивается одинаково: человек вводит дату руками."""
+    if not _seats.acquire(timeout=WAIT):
+        return Result("failed")
+    try:
+        return _ask(jpeg, model)
+    finally:
+        _seats.release()
+
+
+def _ask(jpeg: bytes, model: str | None) -> Result:
     started = time.monotonic()
     client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY, timeout=30, max_retries=1)
     image = {"type": "base64", "media_type": "image/jpeg", "data": base64.standard_b64encode(jpeg).decode()}

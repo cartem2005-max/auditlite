@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app import config, main
+from app import config, guard, main
 
 
 @pytest.fixture
@@ -12,6 +12,8 @@ def new_client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")  # тесты никогда не ходят в сеть
     monkeypatch.setattr(config, "READY_PASSWORD", "")
+    for limit in guard.ALL:
+        limit.seen.clear()
     opened = []
 
     def make():

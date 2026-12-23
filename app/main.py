@@ -3,19 +3,25 @@ from contextlib import asynccontextmanager
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.exceptions import HTTPException as AnyHttpError
 
-from . import bakery, config, db, photos, reader, scoring, security, service, task_rules
+from . import bakery, config, db, guard, photos, reader, scoring, security, service, task_rules
 from .expiry import Label
 from .pictures import picture
 
 HERE = Path(__file__).parent
 COOKIE = "sid"
+SAID = "said"  # почему не получилось: показываем один раз на следующей странице
+POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+          "font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; form-action 'self'; "
+          "base-uri 'none'; frame-ancestors 'none'")
 view = Jinja2Templates(directory=HERE / "templates")
 
 
@@ -54,6 +60,14 @@ HOME = {service.CHECKER: "/app", service.STAFF: "/my"}
 Role = Annotated[str, Query(alias="as")]  # с какой половины первого экрана пришли, только для вида страницы
 
 
+def said(request: Request) -> str:
+    """Не из адреса страницы: иначе чужой человек пришлёт ссылку, где сервис говорит его словами."""
+    return unquote(request.cookies.get(SAID, ""))
+
+
+Said = Annotated[str, Depends(said)]
+
+
 class GoTo(Exception):
     """Сюда нельзя: не вошёл или зашёл не в свою роль. Отправляем туда, где можно."""
 
@@ -81,11 +95,18 @@ Staff = only(service.STAFF)
 
 
 def page(request: Request, name: str, /, status: int = 200, **data) -> HTMLResponse:
-    return view.TemplateResponse(request, name, data, status_code=status)
+    response = view.TemplateResponse(request, name, data, status_code=status)
+    if SAID in request.cookies:
+        response.delete_cookie(SAID, path=config.BASE_PATH or "/")
+    return response
 
 
 def go(path: str, error: str = "") -> RedirectResponse:
-    return RedirectResponse(url(path) + (f"?error={quote(error)}" if error else ""), status_code=303)
+    response = RedirectResponse(url(path), status_code=303)
+    if error:
+        response.set_cookie(SAID, quote(error[:500]), max_age=60, httponly=True, samesite="lax", secure=config.COOKIE_SECURE,
+                            path=config.BASE_PATH or "/")
+    return response
 
 
 def refuse(con: sqlite3.Connection, path: str, error: Exception) -> RedirectResponse:
@@ -142,14 +163,19 @@ def signup_form(request: Request):
 @web.post("/signup")
 def signup(request: Request, con: Db, company: Annotated[str, Form()], name: Annotated[str, Form()],
            email: Annotated[str, Form()], password: Annotated[str, Form()]):
+    place, busy = guard.visitor(request), False
     try:
+        if busy := not guard.SIGNUP_TRY.hit(place):
+            raise service.ServiceError(guard.WAIT)
         if not company.strip():
             raise service.ServiceError("Напишите название сети")
         company_id = db.insert(con, "companies", name=company.strip()[:80], created_at=db.utcnow())
         user_id = service.add_checker(con, company_id, name, email, service.new_password(password))
+        if busy := not guard.SIGNUP.hit(place):
+            raise service.ServiceError(guard.WAIT)
     except service.ServiceError as error:
         con.rollback()
-        return page(request, "auth.html", 400, mode="signup", error=str(error), email=email, company_name=company, name=name)
+        return page(request, "auth.html", 429 if busy else 400, mode="signup", error=str(error), email=email, company_name=company, name=name)
     service.event(con, company_id, "signup")
     return signed_in(con, user_id, service.CHECKER, "/app/start")
 
@@ -162,9 +188,13 @@ def login_form(request: Request, con: Db, role: Role = ""):
 
 @web.post("/login")
 def login(request: Request, con: Db, email: Annotated[str, Form()], password: Annotated[str, Form()], role: Role = ""):
-    user = con.execute("SELECT * FROM users WHERE email=?", (email.strip().lower(),)).fetchone()
-    if not user or not security.check_password(password, user["password_hash"]):
+    email, place = email.strip().lower(), guard.visitor(request)
+    if not guard.login_allowed(email, place):
+        return page(request, "auth.html", 429, mode="login", role=role, error=guard.WAIT, email=email)
+    user = con.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+    if not security.check_password(password, user["password_hash"] if user else security.NOBODY) or not user:
         return page(request, "auth.html", 400, mode="login", role=role, error="Логин или пароль не подходят" if role == service.STAFF else "Почта или пароль не подходят", email=email)
+    guard.login_done(email, place)
     return signed_in(con, user["id"], user["role"])
 
 
@@ -179,7 +209,7 @@ def logout(request: Request, con: Db):
 # --- кабинет ---
 
 @web.get("/app/start")
-def start_points(request: Request, con: Db, company: Company, error: str = ""):
+def start_points(request: Request, con: Db, company: Company, error: Said):
     """Подключение новой сети: сначала пекарни, потом первая проверка."""
     return page(request, "start.html", company=company, points=service.point_list(con, company["id"]), error=error)
 
@@ -192,7 +222,7 @@ def start_done(con: Db, company: Company):
 
 
 @web.get("/app")
-def dashboard(request: Request, con: Db, company: Company, error: str = ""):
+def dashboard(request: Request, con: Db, company: Company, error: Said):
     templates = con.execute("SELECT * FROM templates WHERE company_id=? AND status='ready' ORDER BY id",
                             (company["id"],)).fetchall()
     unfinished = con.execute(
@@ -218,7 +248,7 @@ def add_point(con: Db, company: Company, name: Annotated[str, Form()], password:
 
 @web.post("/app/points/{point_id}/password")
 def point_password(con: Db, company: Company, point_id: int, password: Annotated[str, Form()]):
-    point = own(con, "points", point_id, company["id"])
+    point = own(con, "point_list", point_id, company["id"])
     try:
         service.set_point_password(con, point, service.new_password(password))
     except service.ServiceError as error:
@@ -233,7 +263,7 @@ def add_bakery_template(con: Db, company: Company):
 
 
 @web.get("/app/points/{point_id}")
-def point_page(request: Request, con: Db, company: Company, point_id: int, error: str = ""):
+def point_page(request: Request, con: Db, company: Company, point_id: int, error: Said):
     point = own(con, "point_list", point_id, company["id"])
     audits = con.execute("SELECT * FROM audits WHERE point_id=? AND finished_at IS NOT NULL ORDER BY finished_at DESC, id DESC",
                          (point_id,)).fetchall()
@@ -260,7 +290,7 @@ def start(con: Db, company: Company, point_id: Annotated[int, Form()], template_
 
 
 @web.get("/app/audits/{audit_id}/finish")
-def finish_page(request: Request, con: Db, company: Company, audit_id: int, error: str = ""):
+def finish_page(request: Request, con: Db, company: Company, audit_id: int, error: Said):
     audit = own(con, "audits", audit_id, company["id"])
     if audit["finished_at"]:
         return go(f"/app/audits/{audit_id}/result")
@@ -280,7 +310,7 @@ def finish(con: Db, company: Company, audit_id: int):
 
 
 @web.get("/app/audits/{audit_id}/result")
-def result(request: Request, con: Db, company: Company, audit_id: int, error: str = ""):
+def result(request: Request, con: Db, company: Company, audit_id: int, error: Said):
     """Три состояния: отправить замечания, проверка закончена, всё исправлено и принято."""
     audit = own(con, "audits", audit_id, company["id"])
     if not audit["finished_at"]:
@@ -310,7 +340,7 @@ def review(con: Db, company: Company, audit_id: int):
 
 
 @web.get("/app/audits/{audit_id}/{pos}")
-def question(request: Request, con: Db, company: Company, audit_id: int, pos: int, error: str = ""):
+def question(request: Request, con: Db, company: Company, audit_id: int, pos: int, error: Said):
     audit, item = own_item(con, audit_id, pos, company["id"])
     if audit["finished_at"]:
         return go(f"/app/audits/{audit_id}/result")
@@ -445,7 +475,7 @@ def task_photos(con: sqlite3.Connection, task: sqlite3.Row) -> dict:
 
 
 @web.get("/app/tasks/{task_id}")
-def task_for_checker(request: Request, con: Db, company: Company, task_id: int, error: str = ""):
+def task_for_checker(request: Request, con: Db, company: Company, task_id: int, error: Said):
     """Проверяющий следит за задачей, принимает фото или возвращает. Исправляет её только пекарня."""
     task = own(con, "task_list", task_id, company["id"])
     point = own(con, "point_list", task["point_id"], company["id"])
@@ -503,7 +533,7 @@ def staff_audit(request: Request, con: Db, me: Staff, audit_id: int):
 
 
 @web.get("/my/tasks/{task_id}")
-def staff_task(request: Request, con: Db, me: Staff, task_id: int, error: str = ""):
+def staff_task(request: Request, con: Db, me: Staff, task_id: int, error: Said):
     task = my_task(con, me, task_id)
     if task["status"] != task_rules.OPEN:
         return go(f"/my/audits/{task['audit_id']}")
@@ -517,6 +547,8 @@ def staff_task(request: Request, con: Db, me: Staff, task_id: int, error: str = 
 @web.post("/my/tasks/{task_id}")
 def staff_fixed(con: Db, me: Staff, task_id: int, photo: Annotated[UploadFile | None, File()] = None):
     task = my_task(con, me, task_id)
+    if task["status"] != task_rules.OPEN:
+        return go(f"/my/audits/{task['audit_id']}")
     try:
         photos.save(con, me["id"], read_upload(photo), task_id=task_id)
         service.submit_task(con, task)
@@ -542,14 +574,41 @@ def go_to(_: Request, place: GoTo):
     return go(str(place))
 
 
-@app.exception_handler(404)
-def not_found(request: Request, _: Exception):
-    return page(request, "message.html", 404, title="Такой страницы нет", text="Проверьте ссылку или вернитесь на главную.")
+def sorry(request: Request, code: int, text: str = "") -> HTMLResponse:
+    if code == 404:
+        return page(request, "message.html", 404, title="Такой страницы нет", text="Проверьте ссылку или вернитесь на главную.")
+    return page(request, "message.html", code, title="Не получилось", text=text or "Вернитесь на главную и попробуйте снова.")
+
+
+@app.exception_handler(AnyHttpError)
+def http_error(request: Request, error: AnyHttpError):
+    return sorry(request, error.status_code)
+
+
+@app.exception_handler(RequestValidationError)
+def bad_request(request: Request, _: Exception):
+    return sorry(request, 404 if request.method == "GET" else 400)
+
+
+@app.exception_handler(OverflowError)
+def huge_number(request: Request, _: Exception):
+    return sorry(request, 404)  # номер длиннее, чем бывает в базе
+
+
+@app.exception_handler(Exception)
+def broken(request: Request, _: Exception):
+    return sorry(request, 500, "Попробуйте ещё раз чуть позже.")
 
 
 @app.middleware("http")
 async def safe_headers(request: Request, call_next):
-    response = await call_next(request)
+    refused = guard.refusal(request)
+    response = sorry(request, *refused) if refused else await call_next(request)
+    path = request.url.path.removeprefix(config.BASE_PATH)
+    response.headers["Content-Security-Policy"] = POLICY
+    if path != "/" and not path.startswith("/static/"):
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        response.headers.setdefault("Cache-Control", "no-store")  # общий планшет: после выхода «назад» ничего не покажет
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["X-Frame-Options"] = "DENY"

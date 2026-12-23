@@ -7,5 +7,9 @@ services:
         required: false
     volumes: ["data:/data"]
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    mem_limit: 1g
+    pids_limit: 200
 volumes:
   data:

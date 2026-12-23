@@ -6,7 +6,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from . import config, expiry, reader, scoring, security, task_rules
-from .db import insert, utcnow
+from .db import insert, lock, utcnow
 from .expiry import Label
 
 SOURCES = ("ai", "person")
@@ -37,6 +37,8 @@ def event(con: sqlite3.Connection, company_id: int, kind: str) -> None:
 def new_password(password: str) -> str:
     if len(password) < 8:
         raise ServiceError("Пароль от 8 знаков")
+    if len(password) > 200:
+        raise ServiceError("Пароль до 200 знаков")
     if security.weak_password(password):
         raise ServiceError("Такой пароль легко подобрать. Смешайте буквы и цифры")
     return password
@@ -46,6 +48,9 @@ def add_user(con, company_id: int, name: str, role: str, email: str, password: s
     """Проверяющий входит под своей почтой, пекарня под логином, одним на всю смену."""
     if len(password) < 8:
         raise ServiceError("Пароль от 8 знаков")
+    if security.like_login(password, email):
+        raise ServiceError("Пароль повторяет логин, такой легко подобрать")
+    lock(con)
     if con.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
         raise ServiceError("С этой почтой уже есть учётка, войдите в неё")
     return insert(con, "users", company_id=company_id, name=name, role=role, email=email,
@@ -56,7 +61,7 @@ def add_checker(con, company_id: int, name: str, email: str, password: str) -> i
     email, name = email.strip().lower(), name.strip()[:80]
     if not name:
         raise ServiceError("Напишите имя")
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+    if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise ServiceError("Проверьте почту")
     return add_user(con, company_id, name, CHECKER, email, password)
 
@@ -75,6 +80,9 @@ def add_point(con, company_id: int, name: str, password: str) -> int:
     name = name.strip()[:80]
     if not name:
         raise ServiceError("Напишите название или адрес")
+    lock(con)
+    if len(point_list(con, company_id)) >= config.POINTS_LIMIT:
+        raise ServiceError(f"В одной сети до {config.POINTS_LIMIT} пекарен")
     if " ".join(name.lower().split()) in {" ".join(p["name"].lower().split()) for p in point_list(con, company_id)}:
         raise ServiceError("Такая пекарня у вас уже есть")
     account = add_user(con, company_id, name, STAFF, make_login(con, name), password)
@@ -87,6 +95,8 @@ def set_point_password(con, point: sqlite3.Row, password: str) -> None:
         account = add_user(con, point["company_id"], point["name"], STAFF, make_login(con, point["name"]), password)
         con.execute("UPDATE points SET user_id=? WHERE id=?", (account, point["id"]))
         return
+    if security.like_login(password, point["login"]):
+        raise ServiceError("Пароль повторяет логин, такой легко подобрать")
     con.execute("UPDATE users SET password_hash=? WHERE id=?", (security.hash_password(password), point["user_id"]))
     con.execute("DELETE FROM sessions WHERE user_id=?", (point["user_id"],))
 
@@ -124,6 +134,9 @@ def start_audit(con, company_id: int, point_id: int, template_id: int) -> int:
     point = con.execute("SELECT id FROM points WHERE id=? AND company_id=?", (point_id, company_id)).fetchone()
     if not template or not point:
         raise ServiceError("Нет такой точки или чек-листа")
+    if con.execute("SELECT COUNT(*) FROM audits WHERE company_id=? AND started_at>=?",
+                   (company_id, utcnow()[:10])).fetchone()[0] >= config.AUDITS_PER_DAY:
+        raise ServiceError("Сегодня проверок уже слишком много, продолжите завтра")
     audit_id = insert(con, "audits", company_id=company_id, point_id=point_id, template_name=template["name"],
                       started_at=utcnow(), report_token=token())
     con.execute(
@@ -248,6 +261,7 @@ def _recount(con, item_id: int) -> None:
 
 def finish_audit(con, audit_id: int) -> None:
     """Повторное нажатие ничего не меняет: ни балл, ни задачи."""
+    lock(con)
     audit = con.execute("SELECT a.*, p.tz FROM audits a JOIN points p ON p.id=a.point_id WHERE a.id=?",
                         (audit_id,)).fetchone()
     if audit["finished_at"]:

@@ -9,7 +9,7 @@
 <div class="shot"><img class="ph" src="{{ url('/photo/' + after[-1].filename) }}" alt="Фото после"><span>Стало</span></div></div>
 <p class="mut" style="margin-top:12px">Прислали: {{ point.name }}</p>
 <div class="grow"></div>
-<div class="pair" style="margin-top:22px"><button class="btn no" type="button" onclick="document.getElementById('back').showModal()">{{ ui.icon("left") }}Вернуть</button>
+<div class="pair" style="margin-top:22px"><button class="btn no" type="button" data-open="back">{{ ui.icon("left") }}Вернуть</button>
 <form method="post" action="{{ url('/app/tasks/%d/accept' % task.id) }}"><button class="btn">Принять{{ ui.icon("right") }}</button></form></div>
 {% else %}
 <div style="margin-top:14px"><div class="fact"><span>Кто исправляет</span><b>{{ point.name }}</b></div>
@@ -19,7 +19,7 @@
 {% if after %}<div class="shot"><img class="ph" src="{{ url('/photo/' + after[-1].filename) }}" alt="Фото после"><span>Стало</span></div>{% endif %}
 {% if before %}<div class="shot"><img class="ph" src="{{ url('/photo/' + before[0].filename) }}" alt="Фото до"><span>Было</span></div>{% endif %}
 <div class="grow"></div>
-{% if task.status == "closed" %}<button class="lnk" type="button" onclick="document.getElementById('back').showModal()">Вернуть в работу</button>{% endif %}
+{% if task.status == "closed" %}<button class="lnk" type="button" data-open="back">Вернуть в работу</button>{% endif %}
 {% endif %}
 <dialog id="back" aria-labelledby="bh"><h2 id="bh">Что переделать?</h2><form method="post" action="{{ url('/app/tasks/%d/reopen' % task.id) }}"><input name="comment" required maxlength="500" aria-label="Что переделать" style="margin-top:14px"><button class="btn">Вернуть в пекарню</button></form><form method="dialog"><button class="lnk">Отмена</button></form></dialog>
 {% endblock %}

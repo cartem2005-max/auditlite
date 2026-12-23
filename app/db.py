@@ -104,6 +104,12 @@ def get_db() -> Iterator[sqlite3.Connection]:
         con.close()
 
 
+def lock(con: sqlite3.Connection) -> None:
+    """Проверить и записать должен кто-то один: второе такое же нажатие подождёт и увидит результат первого."""
+    if not con.in_transaction:
+        con.execute("BEGIN IMMEDIATE")
+
+
 def insert(con: sqlite3.Connection, table: str, **values) -> int:
     names = ",".join(values)
     marks = ",".join("?" * len(values))

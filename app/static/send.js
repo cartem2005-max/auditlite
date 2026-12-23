@@ -8,6 +8,7 @@ document.addEventListener('submit', e => {
   const label = e.target.querySelector('[data-wait]');
   if (label) label.textContent = label.dataset.wait;
 });
+document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.open).showModal()));
 addEventListener('pageshow', () => document.querySelectorAll('form[data-sent]').forEach(f => { delete f.dataset.sent; f.querySelectorAll('.busy').forEach(b => b.classList.remove('busy')); }));
 // Быстрый выбор срока: кнопка подсвечена, пока в поле стоит её дата.
 {

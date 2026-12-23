@@ -29,7 +29,7 @@
   <button class="btn">Проверить срок</button></form>
   <form method="post" action="{{ here }}/photo/{{ pending.id }}/delete"><button class="lnk">{{ "Без этого фото" if reads else "Снять заново" }}</button></form>
   {% elif reads %}
-  {% if item.answer == "no" %}<button class="btn no" style="margin-top:16px" type="button" onclick="document.getElementById('no').showModal()">Верно, есть просрочка</button>
+  {% if item.answer == "no" %}<button class="btn no" style="margin-top:16px" type="button" data-open="no">Верно, есть просрочка</button>
   <dialog id="no" aria-labelledby="noh"><h2 id="noh">{{ item.task_title }}</h2><form method="post" action="{{ here }}"><input type="hidden" name="answer" value="no">{{ task_fields() }}<button class="btn">Создать задачу</button></form></dialog>
   {% else %}<form method="post" action="{{ here }}"><input type="hidden" name="answer" value="yes"><button class="btn" style="margin-top:16px">Верно, дальше</button></form>{% endif %}
   <div class="pair"><form class="auto" method="post" action="{{ here }}/photo" enctype="multipart/form-data"><label class="btn sec">Ещё продукт<input type="file" name="photo" accept="image/*" capture="environment"></label></form>

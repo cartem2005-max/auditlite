@@ -1,0 +1,46 @@
+import hashlib
+import hmac
+import secrets
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
+from .db import insert
+
+SESSION_DAYS = 14
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    return salt.hex() + ":" + hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex()
+
+
+def check_password(password: str, stored: str) -> bool:
+    salt, digest = stored.split(":")
+    probe = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1).hex()
+    return hmac.compare_digest(probe, digest)
+
+
+def _digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def open_session(con: sqlite3.Connection, company_id: int) -> str:
+    """В базе лежит только отпечаток: утечка базы не даёт войти."""
+    token = secrets.token_urlsafe(32)
+    expires = (datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)).isoformat(timespec="seconds")
+    insert(con, "sessions", token_hash=_digest(token), company_id=company_id, expires_at=expires)
+    return token
+
+
+def session_company(con: sqlite3.Connection, token: str | None) -> sqlite3.Row | None:
+    if not token:
+        return None
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return con.execute(
+        "SELECT c.* FROM sessions s JOIN companies c ON c.id=s.company_id WHERE s.token_hash=? AND s.expires_at>?",
+        (_digest(token), now)).fetchone()
+
+
+def close_session(con: sqlite3.Connection, token: str | None) -> None:
+    if token:
+        con.execute("DELETE FROM sessions WHERE token_hash=?", (_digest(token),))

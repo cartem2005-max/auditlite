@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Вопрос {{ item.pos }} из {{ total }}{% endblock %}
+{% set here = url('/app/audits/%d/%d' % (audit.id, item.pos)) %}
+{% block main %}
+<header><span class="muted">{{ point.name }}, {{ item.section|lower }}</span><span class="muted">{{ item.pos }} из {{ total }}</span></header>
+<progress max="{{ total }}" value="{{ item.pos }}"></progress>
+<h1>{{ item.question }}</h1>
+{% for p in photos %}<img class="photo" src="{{ url('/photo/' + p.filename) }}" alt="Фото к пункту">{% endfor %}
+<form class="auto" method="post" action="{{ here }}/photo" enctype="multipart/form-data">
+<label class="button second">{{ "Ещё фото" if photos else "Сфотографировать" }}<input type="file" name="photo" accept="image/*" capture="environment" required></label>
+{% if item.need_photo and not photos %}<p class="muted">Для этого пункта фото обязательно.</p>{% endif %}
+</form>
+{% if item.kind == "expiry" %}
+<ul class="list">{% for r in reads %}
+<li class="row {{ 'bad' if r.state == 'expired' else '' }}"><span><b>{{ r.product }}</b><small>{{ r.verdict }}, годен до {{ r.use_by|day }}</small></span>
+<form method="post" action="{{ here }}/expiry/{{ r.id }}/delete"><button class="link">Удалить</button></form></li>{% endfor %}</ul>
+<form method="post" action="{{ here }}/expiry">
+<label>Продукт<input name="product" maxlength="80" placeholder="Сливки 33 %"></label>
+<label>Годен до<input name="use_by" type="date" required></label>
+<button class="second">Проверить срок</button></form>
+{% endif %}
+<form method="post" action="{{ here }}" id="answer">
+<label>Комментарий<textarea name="comment" rows="2" maxlength="1000">{{ item.comment }}</textarea></label>
+{% if item.kind == "expiry" and reads %}
+<button name="answer" value="{{ item.answer }}">Дальше</button>
+{% else %}
+<div class="answers">
+<button name="answer" value="yes" aria-pressed="{{ 'true' if item.answer == 'yes' else 'false' }}">Да</button>
+<button name="answer" value="no" aria-pressed="{{ 'true' if item.answer == 'no' else 'false' }}">Нет</button>
+<button class="second" name="answer" value="na" aria-pressed="{{ 'true' if item.answer == 'na' else 'false' }}">Не относится</button>
+</div>{% endif %}
+</form>
+<nav>{% if item.pos > 1 %}<a href="{{ url('/app/audits/%d/%d' % (audit.id, item.pos - 1)) }}">Назад</a>{% endif %}
+<a href="{{ url('/app/audits/%d/finish' % audit.id) }}">Все пункты</a></nav>
+{% endblock %}
+{% block script %}<script>
+document.querySelector('.auto input[type=file]').addEventListener('change', e => { if (e.target.files.length) e.target.form.submit(); });
+</script>{% endblock %}

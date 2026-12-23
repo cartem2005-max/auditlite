@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ "Регистрация" if mode == "signup" else "Вход" }}{% endblock %}
+{% block main %}
+<h1>{{ "Новая сеть" if mode == "signup" else "Вход" }}</h1>
+<form method="post">
+{% if mode == "signup" %}<label>Название сети<input name="company" required maxlength="80" value="{{ company_name or '' }}"></label>{% endif %}
+<label>Почта<input name="email" type="email" required autocomplete="email" value="{{ email or '' }}"></label>
+<label>Пароль<input name="password" type="password" required {% if mode == "signup" %}minlength="8" autocomplete="new-password"{% else %}autocomplete="current-password"{% endif %}></label>
+<button>{{ "Создать" if mode == "signup" else "Войти" }}</button>
+</form>
+{% if mode == "signup" %}<p><a href="{{ url('/login') }}">Уже есть вход</a></p>{% else %}<p><a href="{{ url('/signup') }}">Завести сеть</a></p>{% endif %}
+{% endblock %}

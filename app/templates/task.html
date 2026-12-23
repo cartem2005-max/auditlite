@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ task.title }}{% endblock %}
+{% block main %}
+{% if mine %}<p><a href="{{ url('/app/points/%d' % point.id) }}">К точке</a></p>{% endif %}
+<h1>{{ task.title }}</h1>
+<p class="muted">{{ point.name }}{% if task.responsible %}, отвечает {{ task.responsible }}{% endif %}</p>
+{% if task.details %}<p>{{ task.details }}</p>{% endif %}
+<p class="{{ 'error' if task.overdue else '' }}">{% if task.status == "closed" %}Закрыта{% elif task.overdue %}Просрочена, срок был {{ task.due_at|moment }}{% else %}Сделать до {{ task.due_at|moment }}{% endif %}</p>
+{% if task.status == "open" and task.return_comment %}<p class="error">Вернули: {{ task.return_comment }}</p>{% endif %}
+{% if before %}<h2>Было</h2>{% for p in before %}<img class="photo" src="{{ url('/photo/' + p.filename) }}" alt="Фото до">{% endfor %}{% endif %}
+{% if after %}<h2>Стало</h2>{% for p in after %}<img class="photo" src="{{ url('/photo/' + p.filename) }}" alt="Фото после">{% endfor %}{% endif %}
+{% if task.status == "open" %}
+<form class="auto" method="post" enctype="multipart/form-data"><label class="button">Сфотографировать «после»<input type="file" name="photo" accept="image/*" capture="environment" required></label></form>
+{% elif mine %}
+<details><summary>Вернуть в работу</summary><form method="post" action="{{ url('/app/tasks/%d/reopen' % task.id) }}"><label>Что переделать<input name="comment" required maxlength="500"></label><button class="second">Вернуть</button></form></details>
+{% endif %}
+{% endblock %}
+{% block script %}<script>
+document.querySelector('.auto input[type=file]')?.addEventListener('change', e => { if (e.target.files.length) e.target.form.submit(); });
+</script>{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ company.name }}{% endblock %}
+{% block main %}
+<header><h1>{{ company.name }}</h1><form method="post" action="{{ url('/logout') }}"><button class="link">Выйти</button></form></header>
+{% if company.is_demo %}<p class="muted">Это демо: точки, люди и баллы выдуманы.</p>{% endif %}
+{% if not templates %}
+<section><h2>Сначала чек-лист</h2><p>Возьмите готовый для пекарни, 11 пунктов.</p>
+<form method="post" action="{{ url('/app/templates/bakery') }}"><button>Взять готовый</button></form></section>
+{% endif %}
+<ul class="list">
+{% for p in points %}
+<li><a class="row {{ p.level }}" href="{{ url('/app/points/%d' % p.id) }}">
+<span><b>{{ p.name }}</b><small>{% if p.overdue %}Просрочено задач: {{ p.overdue }}{% elif p.open %}Открыто задач: {{ p.open }}{% elif p.audited %}Задач нет{% else %}Ещё не проверяли{% endif %}</small></span>
+<span class="score">{{ p.score if p.score is not none else "нет" }}{% if p.delta %}<small>{{ "%+d" % p.delta }}</small>{% endif %}</span></a></li>
+{% else %}<li class="muted">Точек пока нет, добавьте первую.</li>
+{% endfor %}
+</ul>
+<details {% if not points %}open{% endif %}><summary>Добавить точку</summary>
+<form method="post" action="{{ url('/app/points') }}">
+<label>Название или адрес<input name="name" required maxlength="80"></label>
+<label>Кто отвечает за точку<input name="responsible" maxlength="80"></label>
+<button>Добавить</button></form></details>
+{% endblock %}

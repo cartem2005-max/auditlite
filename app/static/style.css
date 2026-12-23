@@ -105,3 +105,4 @@ main:not(.dark) .was span{background:var(--soft)}main:not(.dark) .was span+span{
 summary{list-style:none;display:flex;justify-content:space-between;align-items:center}summary::-webkit-details-marker{display:none}summary::after{content:"+";font-size:26px;line-height:1;font-weight:400;transition:transform .4s var(--ease)}details[open]>summary::after{transform:rotate(45deg)}
 .scan{position:absolute;inset:0;background:#0b0b0c26}.scan::after{content:"";position:absolute;left:0;right:0;height:3px;background:#fff;box-shadow:0 0 0 1px #0b0b0c22;animation:scan 1.7s ease-in-out infinite alternate}@keyframes scan{from{top:8%}to{top:92%}}
 .pair>form:only-of-type>.lnk{grid-column:1/-1}
+@media(min-width:600px){main{position:relative}#intro{position:absolute;border-radius:32px}#intro b{font-size:84px}}

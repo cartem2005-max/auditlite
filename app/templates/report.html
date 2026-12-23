@@ -14,4 +14,7 @@
 {% if i.comment %}<p>{{ i.comment }}</p>{% endif %}
 {% for r in reads.get(i.id, []) %}<p class="{{ 'hot' if r.state == 'expired' else '' }}">{{ r.product }}: {{ r.verdict|lower }}</p>{% endfor %}
 {% for p in photos.get(i.id, []) %}<img class="ph" loading="lazy" src="{{ url('/photo/' + p.filename) }}" alt="Фото к пункту">{% endfor %}</li>{% endfor %}</ul>
+{% if mine %}<h2>Ссылка на отчёт</h2><p class="mut">Отчёт откроет любой, у кого есть эта ссылка. Новая ссылка сразу закроет старую.</p>
+<form method="post" action="{{ url('/app/audits/%d/link' % audit.id) }}"><button class="btn sec" style="margin-top:16px">Сменить ссылку</button></form>
+<a class="lnk" href="{{ url('/app') }}">На главную</a>{% endif %}
 {% endblock %}

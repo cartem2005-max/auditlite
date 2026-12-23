@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, time, timedelta
 from pathlib import Path
@@ -12,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as AnyHttpError
 
-from . import bakery, config, db, guard, photos, reader, scoring, security, service, task_rules
+from . import backup, bakery, config, db, guard, photos, reader, scoring, security, service, task_rules
 from .expiry import Label
 from .pictures import picture
 
@@ -45,10 +46,14 @@ view.env.filters.update(day=short_date, moment=short_time)
 async def lifespan(_: FastAPI):
     db.init()
     bakery.ready_network()
+    stop = threading.Event()
+    threading.Thread(target=backup.every_day, args=(stop,), daemon=True).start()
     yield
+    stop.set()
 
 
-app = FastAPI(title=config.APP_NAME, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title=config.APP_NAME, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None,
+              redirect_slashes=False)  # такой переход собирает адрес из чужого заголовка Host
 web = APIRouter()
 # scope=function: запись в базу закончена до того, как браузер получит ответ
 Db = Annotated[sqlite3.Connection, Depends(db.get_db, scope="function")]
@@ -216,6 +221,7 @@ def start_points(request: Request, con: Db, company: Company, error: Said):
 
 @web.post("/app/start/done")
 def start_done(con: Db, company: Company):
+    db.lock(con)
     if not con.execute("SELECT 1 FROM templates WHERE company_id=?", (company["id"],)).fetchone():
         service.create_template(con, company["id"], bakery.CHECKLIST_NAME, bakery.CHECKLIST)
     return go("/app")
@@ -258,7 +264,9 @@ def point_password(con: Db, company: Company, point_id: int, password: Annotated
 
 @web.post("/app/templates/bakery")
 def add_bakery_template(con: Db, company: Company):
-    service.create_template(con, company["id"], bakery.CHECKLIST_NAME, bakery.CHECKLIST)
+    db.lock(con)
+    if not con.execute("SELECT 1 FROM templates WHERE company_id=?", (company["id"],)).fetchone():
+        service.create_template(con, company["id"], bakery.CHECKLIST_NAME, bakery.CHECKLIST)
     return go("/app")
 
 
@@ -331,6 +339,15 @@ def send(con: Db, company: Company, audit_id: int):
     return go(f"/app/audits/{audit_id}/result")
 
 
+@web.post("/app/audits/{audit_id}/link")
+def change_link(con: Db, company: Company, audit_id: int):
+    """Отчёт ушёл не тому: старая ссылка перестаёт открываться."""
+    own(con, "audits", audit_id, company["id"])
+    link = service.token()
+    con.execute("UPDATE audits SET report_token=? WHERE id=?", (link, audit_id))
+    return go(f"/r/{link}")
+
+
 @web.get("/app/audits/{audit_id}/review")
 def review(con: Db, company: Company, audit_id: int):
     """Подтверждение идёт подряд: показали одно исправление, за ним следующее."""
@@ -367,13 +384,16 @@ def answer(con: Db, company: Company, audit_id: int, pos: int, answer: Annotated
            due_at: Annotated[str, Form()] = ""):
     audit, item = own_item(con, audit_id, pos, company["id"])
     point = own(con, "point_list", audit["point_id"], company["id"])
+    saved = None
     try:
+        if (data := read_upload(photo)) and not audit["finished_at"]:  # фото первым: пока его сжимаем, база свободна
+            saved = photos.save(con, company["id"], data, audit_item_id=item["id"])
         service.set_answer(con, item, answer, comment)
         if answer == scoring.NO:
             service.set_task(con, item, due_at, service.local_now(point["tz"]))
-        if data := read_upload(photo):
-            photos.save(con, company["id"], data, audit_item_id=item["id"])
     except (service.ServiceError, photos.PhotoError) as error:
+        if saved:
+            photos.drop(con, saved)
         return refuse(con, f"/app/audits/{audit_id}/{pos}", error)
     last = con.execute("SELECT MAX(pos) FROM audit_items WHERE audit_id=?", (audit_id,)).fetchone()[0]
     return go(f"/app/audits/{audit_id}/{pos + 1}" if pos < last else f"/app/audits/{audit_id}/finish")
@@ -457,6 +477,8 @@ def report(request: Request, con: Db, token: str):
     if not audit["finished_at"]:
         raise HTTPException(404)
     point = con.execute("SELECT * FROM points WHERE id=?", (audit["point_id"],)).fetchone()
+    who = security.session_account(con, request.cookies.get(COOKIE))
+    mine = bool(who and who["id"] == audit["company_id"] and who["role"] == service.CHECKER)
     rows = service.items(con, audit["id"])
     pics, reads = {}, {}
     for p in con.execute("SELECT p.* FROM photos p JOIN audit_items i ON i.id=p.audit_item_id WHERE i.audit_id=?", (audit["id"],)):
@@ -465,7 +487,7 @@ def report(request: Request, con: Db, token: str):
         reads.setdefault(r["audit_item_id"], []).append(r)
     tasks = {t["audit_item_id"]: with_overdue(t, point["tz"]) for t in con.execute(
         "SELECT * FROM task_list WHERE audit_id=?", (audit["id"],))}
-    return page(request, "report.html", audit=audit, point=point, items=rows, photos=pics, reads=reads, tasks=tasks,
+    return page(request, "report.html", mine=mine, audit=audit, point=point, items=rows, photos=pics, reads=reads, tasks=tasks,
                 now_score=service.score_with_fixes(con, audit["id"], accepted_only=True))
 
 
@@ -616,4 +638,6 @@ async def safe_headers(request: Request, call_next):
 
 
 app.include_router(web, prefix=config.BASE_PATH)
+if config.BASE_PATH:
+    app.add_api_route(config.BASE_PATH, lambda: RedirectResponse(url("/")))
 app.mount(config.BASE_PATH + "/static", StaticFiles(directory=HERE / "static"), name="static")

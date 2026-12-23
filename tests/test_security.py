@@ -6,7 +6,7 @@ import time
 import pytest
 from PIL import Image
 
-from app import config, db, photos, security, service
+from app import bakery, config, db, photos, reader, security, service
 
 from .test_flow import enter, one, register, write
 
@@ -236,7 +236,6 @@ def test_double_press_makes_one(new_client):
 
 def test_ai_does_not_take_all_threads(monkeypatch):
     """Пока ИИ думает, остальные страницы должны открываться: лишние чтения сразу уходят в ручной ввод."""
-    from app import reader
     busy, peak = [], []
 
     class Slow:
@@ -253,3 +252,94 @@ def test_ai_does_not_take_all_threads(monkeypatch):
     monkeypatch.setattr(reader, "WAIT", .05, raising=False)
     results = at_once(lambda _: reader.read(b"x").status, 12)
     assert max(peak) <= 4 and results == ["failed"] * 12
+
+
+def test_same_name_never_hangs(new_client):
+    """Названия без букв дают один логин. Когда простые варианты кончились, сервис зависал навсегда."""
+    register(new_client())
+    con = db.connect()
+    con.executemany("INSERT INTO users(company_id,name,role,email,password_hash,created_at) VALUES(1,'x','staff',?,'x:x','')",
+                    [("pekarnya",)] + [(f"pekarnya-{n}",) for n in range(100, 1000)])
+    assert len(service.make_login(con, "!!!")) > len("pekarnya-999")
+    con.close()
+
+
+def test_guest_cannot_lock_the_common_network(new_client, monkeypatch):
+    monkeypatch.setattr(config, "READY_PASSWORD", "hleb-sol-7")
+    client, shift = new_client(), new_client()
+    enter(client, bakery.READY_CHECKER)
+    assert "поменять его нельзя" in client.post("/app/points/1/password", data={"password": "moya-setka-9"}).text
+    assert enter(shift, bakery.READY_STAFF).url.path == "/my"
+
+
+def test_short_ready_password_does_not_stop_the_service(new_client, monkeypatch):
+    monkeypatch.setattr(config, "READY_PASSWORD", "123")
+    assert new_client().get("/health").status_code == 200 and one("SELECT COUNT(*) FROM companies")[0] == 0
+
+
+def test_failed_answer_leaves_no_file(new_client, picture):
+    client = new_client()
+    register(client)
+    client.post("/app/audits", data={"point_id": 1, "template_id": 1})
+    page = client.post("/app/audits/1/1", data={"answer": "no", "due_at": "2020-01-01T10:00"}, files=picture)
+    assert "срок уже прошёл" in page.text
+    assert not list((config.DATA_DIR / "photos").iterdir()) and one("SELECT COUNT(*) FROM photos")[0] == 0
+
+
+def test_photo_deleted_while_ai_reads(new_client, picture, monkeypatch):
+    client = new_client()
+    register(client)
+    client.post("/app/audits", data={"point_id": 1, "template_id": 1})
+    pos = one("SELECT pos FROM audit_items WHERE audit_id=1 AND kind='expiry' ORDER BY pos")[0]
+    client.post(f"/app/audits/1/{pos}/photo", files=picture)
+    photo = one("SELECT id FROM photos")[0]
+    monkeypatch.setattr(reader, "enabled", lambda: True)
+
+    def slow(_):
+        write("DELETE FROM photos WHERE id=?", photo)
+        return reader.Result("found", service.Label(use_by="2099-01-01"), "Сливки", "01.01.99")
+    monkeypatch.setattr(reader, "read", slow)
+    assert client.post(f"/app/audits/1/{pos}/read").status_code == 200 and one("SELECT COUNT(*) FROM expiry_reads")[0] == 0
+
+
+def test_strange_time_goes_to_a_person():
+    from datetime import datetime
+
+    from app import expiry
+    for clock in ("14:00+03:00", "14:00:00", "25:00", "2 часа"):
+        assert expiry.judge(expiry.Label(use_by="2026-12-24", use_by_time=clock), datetime(2026, 12, 23)).state == expiry.ASK
+
+
+def test_report_link_can_be_changed(new_client):
+    client, stranger = new_client(), new_client()
+    register(client)
+    register(stranger, "b@example.com")
+    client.post("/app/audits", data={"point_id": 1, "template_id": 1})
+    for pos in range(1, 12):
+        client.post(f"/app/audits/1/{pos}", data={"answer": "na"})
+    client.post("/app/audits/1/finish")
+    old = "/r/" + one("SELECT report_token FROM audits")[0]
+    assert "Сменить ссылку" in client.get(old).text and "Сменить ссылку" not in stranger.get(old).text
+    assert stranger.post("/app/audits/1/link").status_code == 404 and new_client().get(old).status_code == 200
+    page = client.post("/app/audits/1/link")
+    assert page.status_code == 200 and new_client().get(old).status_code == 404
+    assert new_client().get(page.url.path).status_code == 200
+
+
+def test_base_is_copied_and_old_copies_go(new_client):
+    import sqlite3
+
+    from app import backup
+    register(new_client())
+    folder = config.DATA_DIR / "backup"
+    folder.mkdir(exist_ok=True)
+    [copy.unlink() for copy in folder.glob("app-*.db")]
+    for day in range(1, 10):
+        (folder / f"app-2020-01-0{day}.db").touch()
+    (folder / "chuzhoe.txt").touch()
+    backup.make()
+    copies = sorted(p.name for p in folder.glob("app-*.db"))
+    assert len(copies) == 7 and copies[0] == "app-2020-01-04.db" and (folder / "chuzhoe.txt").exists()
+    con = sqlite3.connect(folder / copies[-1])
+    assert con.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 2
+    con.close()

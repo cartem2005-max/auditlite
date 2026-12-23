@@ -7,4 +7,4 @@ RUN useradd --uid 1000 web && mkdir /data && chown web /data
 USER web
 ENV DATA_DIR=/data PYTHONUNBUFFERED=1
 EXPOSE 8080
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--no-server-header"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--no-server-header", "--no-access-log"]

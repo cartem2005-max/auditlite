@@ -65,6 +65,13 @@ def with_year(text: str | None, today: date) -> str | None:
     return min(near, key=lambda day: abs(day - today)).isoformat() if near else text
 
 
+def _clock(text: str) -> time:
+    """Только ЧЧ:ММ. С часовым поясом или секундами пусть смотрит человек."""
+    if len(text) != 5:
+        raise ValueError(text)
+    return time.fromisoformat(text)
+
+
 def _add_months(day: date, months: int) -> date:
     index = day.year * 12 + day.month - 1 + months
     year, month = index // 12, index % 12 + 1
@@ -78,7 +85,7 @@ def _until(label: Label) -> tuple[datetime | None, str]:
             day = first.replace(day=calendar.monthrange(first.year, first.month)[1])
         else:
             day = date.fromisoformat(label.use_by)
-        return datetime.combine(day, time.fromisoformat(label.use_by_time) if label.use_by_time else END), ""
+        return datetime.combine(day, _clock(label.use_by_time) if label.use_by_time else END), ""
     if not label.made:
         return None, "Дату не видно, введите её сами"
     if not label.life or label.life <= 0:
@@ -87,14 +94,14 @@ def _until(label: Label) -> tuple[datetime | None, str]:
     if label.life_unit == "hours":
         if not label.made_time:
             return None, "Срок в часах, а времени изготовления нет"
-        return datetime.combine(made, time.fromisoformat(label.made_time)) + timedelta(hours=label.life), ""
+        return datetime.combine(made, _clock(label.made_time)) + timedelta(hours=label.life), ""
     if label.life_unit == "days":
         day = made + timedelta(days=label.life)
     elif label.life_unit == "months":
         day = _add_months(made, label.life)
     else:
         return None, "Непонятно, срок в часах, днях или месяцах"
-    return datetime.combine(day, time.fromisoformat(label.made_time) if label.made_time else END), ""
+    return datetime.combine(day, _clock(label.made_time) if label.made_time else END), ""
 
 
 def judge(label: Label, now: datetime) -> Verdict:

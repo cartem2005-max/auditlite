@@ -70,9 +70,10 @@ def make_login(con, name: str) -> str:
     """«Лесная, 4» превращается в lesnaya-4. Если логин занят, в конце добавляются цифры."""
     latin = "".join(LATIN.get(letter, letter) for letter in name.lower())
     base = re.sub(r"[^a-z0-9]+", "-", latin).strip("-")[:24].strip("-") or "pekarnya"
-    login = base
+    login, size = base, 2
     while con.execute("SELECT 1 FROM users WHERE email=?", (login,)).fetchone():
-        login = f"{base}-{secrets.randbelow(900) + 100}"
+        login = f"{base}-{secrets.randbelow(9 * 10 ** size) + 10 ** size}"
+        size += 1  # с каждым разом длиннее, поэтому свободный найдётся всегда
     return login
 
 
@@ -91,6 +92,8 @@ def add_point(con, company_id: int, name: str, password: str) -> int:
 
 def set_point_password(con, point: sqlite3.Row, password: str) -> None:
     """Новый пароль сразу закрывает старые входы: уволенный сотрудник больше ничего не увидит."""
+    if con.execute("SELECT is_demo FROM companies WHERE id=?", (point["company_id"],)).fetchone()[0]:
+        raise ServiceError("В этой сети пароль общий, поменять его нельзя")  # иначе один гость закроет вход остальным
     if not point["user_id"]:
         account = add_user(con, point["company_id"], point["name"], STAFF, make_login(con, point["name"]), password)
         con.execute("UPDATE points SET user_id=? WHERE id=?", (account, point["id"]))
@@ -236,7 +239,13 @@ def read_photo(con, company_id: int, item: sqlite3.Row, photo: sqlite3.Row, tz: 
     con.commit()
     if not allowed:
         return
-    got = reader.read((config.DATA_DIR / "photos" / photo["filename"]).read_bytes())
+    try:
+        got = reader.read((config.DATA_DIR / "photos" / photo["filename"]).read_bytes())
+    except FileNotFoundError:
+        return
+    lock(con)
+    if not con.execute("SELECT 1 FROM photos WHERE id=?", (photo["id"],)).fetchone():
+        return  # пока ИИ читал, фото удалили
     status, why = got.status, got.why
     if got.label:
         try:

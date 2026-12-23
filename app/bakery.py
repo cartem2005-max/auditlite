@@ -1,4 +1,5 @@
 """Готовый чек-лист пекарни и заполненная сеть для показа. Все названия, люди и баллы выдуманы."""
+import logging
 from datetime import datetime, timedelta, timezone
 
 from . import config, service
@@ -41,6 +42,8 @@ def ready_network() -> None:
         if not con.execute("SELECT 1 FROM users WHERE email=?", (READY_CHECKER,)).fetchone():
             _fill(con, config.READY_PASSWORD)
             con.commit()
+    except service.ServiceError as error:  # из-за плохого пароля в настройках сервис не должен падать по кругу
+        logging.getLogger("uvicorn.error").warning("Заполненная сеть не создана: %s", error)
     finally:
         con.close()
 

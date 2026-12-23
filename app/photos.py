@@ -23,6 +23,12 @@ class PhotoError(ValueError):
     """Фото не подошло, текст показываем человеку."""
 
 
+def drop(con: sqlite3.Connection, photo_id: int) -> None:
+    """Остальное записать не вышло: файл без строки в базе потом никто не найдёт."""
+    row = con.execute("SELECT filename FROM photos WHERE id=?", (photo_id,)).fetchone()
+    (config.DATA_DIR / "photos" / row["filename"]).unlink(missing_ok=True)
+
+
 def _small(data: bytes) -> Image.Image:
     try:
         image = Image.open(io.BytesIO(data), formats=FORMATS)

@@ -1,7 +1,7 @@
 services:
   web:
     build: .
-    ports: ["8080:8080"]
+    ports: ["127.0.0.1:8080:8080"]
     env_file:
       - path: .env
         required: false
@@ -11,5 +11,6 @@ services:
     cap_drop: ["ALL"]
     mem_limit: 1g
     pids_limit: 200
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
 volumes:
   data:

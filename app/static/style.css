@@ -76,8 +76,8 @@ dialog::backdrop{background:#0b0b0c73;animation:dim .3s}@keyframes dim{from{opac
 @media(prefers-reduced-motion:reduce){*,*::before,::backdrop{animation:none!important;transition-duration:.01s!important}@view-transition{navigation:none}}
 #intro{position:fixed;z-index:9;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--ink);color:#fff;transition:transform .8s cubic-bezier(.6,0,.2,1),border-radius .5s;transform-origin:50% 100%}
 #intro.go{transform:translateX(120%) rotate(12deg);border-radius:40px}
-#intro .mark{width:64px;height:64px;animation:rise .8s var(--ease) both}#intro b{display:flex;margin-top:18px;font-size:clamp(60px,19vw,104px);line-height:1;font-weight:600;letter-spacing:-.055em;overflow:hidden;padding:0 .06em .1em}
-#intro i{font-style:normal;animation:rise .8s var(--ease) both;animation-delay:calc(.12s + var(--n)*.06s)}#intro p{margin-top:10px;color:#a1a1aa;animation:show .7s .75s both}
+#intro .mark{width:64px;height:64px;animation:rise .8s var(--ease) both}#intro b{margin-top:18px;font-size:clamp(60px,22vw,104px);line-height:.95;font-weight:600;letter-spacing:-.055em}#intro b span{display:flex;justify-content:center;overflow:hidden;padding:0 .09em .12em .05em}#intro b span+span{margin-top:-.1em}
+#intro i{font-style:normal;animation:rise .8s var(--ease) both;animation-delay:calc(.12s + var(--w)*.12s + var(--n)*.04s)}#intro p{margin-top:10px;color:#a1a1aa;animation:show .7s .75s both}
 @keyframes rise{from{transform:translateY(110%);opacity:0}}@keyframes show{from{opacity:0}}
 
 /* роль видно сразу: проверяющий на белом, сотрудник на чёрном */

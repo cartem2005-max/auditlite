@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import pytest
 
 from app import bakery, config, main, reader
-from app.expiry import Label
+from app.expiry import Label, with_year
 from app.pictures import picture as picture_name
 from test_flow import one, register
 
@@ -93,3 +93,17 @@ def test_every_demo_question_has_both_examples():
     for question in (row["question"] for row in bakery.CHECKLIST):
         name = picture_name(question, "plain")
         assert (folder / f"{name}.jpg").exists() and (folder / f"{name}-done.jpg").exists(), question
+
+
+@pytest.mark.parametrize("printed, today, full", [("12-23", date(2026, 12, 23), "2026-12-23"), ("01-01", date(2026, 12, 31), "2027-01-01"),
+                                                  ("12-31", date(2027, 1, 2), "2026-12-31"), ("13-40", date(2026, 12, 23), "13-40"),
+                                                  ("2026-12", date(2026, 12, 23), "2026-12"), (None, date(2026, 12, 23), None)])
+def test_missing_year_is_the_nearest_one(printed, today, full):
+    assert with_year(printed, today) == full
+
+
+def test_short_life_label_without_year():
+    day = date.today()
+    got = reader.to_result(reading(status="found", raw_text=f"Изготовлено {day:%d.%m} 09:30 Срок годности 24 часа", made_date=f"{day:%m-%d}",
+                                   made_time="09:30", shelf_life_value=24, shelf_life_unit="hours"))
+    assert got.label.made == day.isoformat() and got.label.life == 24

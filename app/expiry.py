@@ -52,6 +52,19 @@ def plural(n: int) -> str:
     return "дня" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else "дней"
 
 
+def with_year(text: str | None, today: date) -> str | None:
+    """На продуктах со сроком до 72 часов год могут не печатать. Для ММ-ДД берём год, при котором дата ближе к сегодня."""
+    if not text or len(text) != 5:
+        return text
+    near = []
+    for year in (today.year - 1, today.year, today.year + 1):
+        try:
+            near.append(date.fromisoformat(f"{year}-{text}"))
+        except ValueError:
+            continue
+    return min(near, key=lambda day: abs(day - today)).isoformat() if near else text
+
+
 def _add_months(day: date, months: int) -> date:
     index = day.year * 12 + day.month - 1 + months
     year, month = index // 12, index % 12 + 1

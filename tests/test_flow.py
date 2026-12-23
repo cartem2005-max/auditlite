@@ -6,7 +6,7 @@ from app import bakery, config, db
 
 def register(client, email="a@example.com"):
     page = client.post("/signup", data={"company": "Хлеб", "name": "Анна", "email": email, "password": "12345678"})
-    assert page.url.path == "/app"
+    assert page.url.path == "/app/start"
     client.post("/app/people", data={"name": "Марина", "email": "m-" + email, "password": "87654321"})
     marina = one("SELECT id FROM users WHERE email=?", "m-" + email)[0]
     client.post("/app/points", data={"name": "Лесная", "user_id": marina})
@@ -204,3 +204,36 @@ def test_roles_do_not_mix(new_client, picture, monkeypatch):
     assert stranger.get(f"/app/tasks/{task['id']}").status_code == 404
     assert "не подходят" in enter(new_client(), bakery.READY_STAFF, "x").text
     assert one("SELECT status FROM tasks WHERE id=?", task["id"])[0] == "open"
+
+
+def test_new_network_is_set_up_step_by_step(new_client):
+    """Регистрация, пекарни, сотрудники, первая проверка. Без пекарен дальше не пускаем."""
+    client = new_client()
+    assert 'href="/signup"' in client.get("/").text
+    client.post("/signup", data={"company": "Хлеб", "name": "Пётр", "email": "p@example.com", "password": "12345678"})
+    assert client.get("/app").url.path == "/app/start" and client.get("/app/start/people").url.path == "/app/start"
+    assert "Напишите название" in client.post("/app/points", data={"name": " ", "start": "1"}).text
+    for name in ("Лесная", "Садовая"):
+        page = client.post("/app/points", data={"name": name, "start": "1"})
+        assert page.url.path == "/app/start" and name in page.text and "Дальше" in page.text
+
+    worker = {"name": "Оля", "email": "olya@example.com", "password": "87654321", "where": "1", "start": "1"}
+    assert "Такой пекарни нет" in client.post("/app/people", data={**worker, "where": "99"}).text
+    assert one("SELECT COUNT(*) FROM users WHERE role='staff'")[0] == 0  # ничего не записалось наполовину
+    page = client.post("/app/people", data=worker)
+    assert page.url.path == "/app/start/people" and "Оля" in page.text
+    assert [one("SELECT user_id FROM points WHERE id=?", i)[0] is not None for i in (1, 2)] == [True, False]
+
+    page = client.post("/app/start/done")
+    client.post("/app/start/done")
+    assert page.url.path == "/app" and "Начните с первой проверки" in page.text
+    assert one("SELECT COUNT(*) FROM templates")[0] == 1
+
+
+def test_one_employee_for_all_points_only_in_own_network(new_client):
+    first, second = new_client(), new_client()
+    register(first)
+    register(second, "b@example.com")
+    second.post("/app/people", data={"name": "Олег", "email": "o@example.com", "password": "12345678", "where": "all"})
+    oleg = one("SELECT id FROM users WHERE email='o@example.com'")[0]
+    assert one("SELECT user_id FROM points WHERE id=2")[0] == oleg != one("SELECT user_id FROM points WHERE id=1")[0]

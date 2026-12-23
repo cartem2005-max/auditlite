@@ -94,8 +94,8 @@ def refuse(con: sqlite3.Connection, path: str, error: Exception) -> RedirectResp
     return go(path, str(error))
 
 
-def signed_in(con: sqlite3.Connection, user_id: int, role: str) -> RedirectResponse:
-    response = go(HOME[role])
+def signed_in(con: sqlite3.Connection, user_id: int, role: str, path: str = "") -> RedirectResponse:
+    response = go(path or HOME[role])
     response.set_cookie(COOKIE, security.open_session(con, user_id), max_age=security.SESSION_DAYS * 86400,
                         httponly=True, samesite="lax", secure=config.COOKIE_SECURE, path=config.BASE_PATH or "/")
     return response
@@ -151,7 +151,7 @@ def signup(request: Request, con: Db, company: Annotated[str, Form()], name: Ann
         con.rollback()
         return page(request, "auth.html", 400, mode="signup", error=str(error), email=email, company_name=company, name=name)
     service.event(con, company_id, "signup")
-    return signed_in(con, user_id, service.CHECKER)
+    return signed_in(con, user_id, service.CHECKER, "/app/start")
 
 
 @web.get("/login")
@@ -178,6 +178,27 @@ def logout(request: Request, con: Db):
 
 # --- кабинет ---
 
+@web.get("/app/start")
+def start_points(request: Request, con: Db, company: Company, error: str = ""):
+    """Подключение новой сети: сначала пекарни, потом сотрудники, потом первая проверка."""
+    return page(request, "start.html", company=company, step=2, points=service.point_list(con, company["id"]), error=error)
+
+
+@web.get("/app/start/people")
+def start_people(request: Request, con: Db, company: Company, error: str = ""):
+    points = service.point_list(con, company["id"])
+    if not points:
+        return go("/app/start")
+    return page(request, "start.html", company=company, step=3, points=points, people=service.staff(con, company["id"]), error=error)
+
+
+@web.post("/app/start/done")
+def start_done(con: Db, company: Company):
+    if not con.execute("SELECT 1 FROM templates WHERE company_id=?", (company["id"],)).fetchone():
+        service.create_template(con, company["id"], bakery.CHECKLIST_NAME, bakery.CHECKLIST)
+    return go("/app")
+
+
 @web.get("/app")
 def dashboard(request: Request, con: Db, company: Company, error: str = ""):
     templates = con.execute("SELECT * FROM templates WHERE company_id=? AND status='ready' ORDER BY id",
@@ -186,41 +207,48 @@ def dashboard(request: Request, con: Db, company: Company, error: str = ""):
         "SELECT a.id, p.name FROM audits a JOIN points p ON p.id=a.point_id WHERE a.company_id=? AND a.finished_at IS NULL "
         "ORDER BY a.id DESC LIMIT 1", (company["id"],)).fetchone()
     points, work = service.summary(con, company["id"]), service.in_work(con, company["id"])
+    if not points:
+        return go("/app/start")
     return page(request, "dashboard.html", company=company, points=points, following=service.oldest(points),
                 unsent=[a for a in work if not a["sent_at"]], review=[a for a in work if a["review"]],
                 templates=templates, unfinished=unfinished, people=service.staff(con, company["id"]), error=error)
 
 
 @web.post("/app/points")
-def add_point(con: Db, company: Company, name: Annotated[str, Form()], user_id: Annotated[str, Form()] = ""):
+def add_point(con: Db, company: Company, name: Annotated[str, Form()], user_id: Annotated[str, Form()] = "",
+              start: Annotated[bool, Form()] = False):
+    back = "/app/start" if start else "/app"
     if not name.strip():
-        return go("/app", "Напишите название точки")
+        return go(back, "Напишите название или адрес")
     try:
         person = service.staff_id(con, company["id"], user_id)
     except service.ServiceError as error:
-        return refuse(con, "/app", error)
+        return refuse(con, back, error)
     db.insert(con, "points", company_id=company["id"], name=name.strip()[:80], user_id=person)
-    return go("/app")
+    return go(back)
 
 
 @web.get("/app/people")
 def people_page(request: Request, con: Db, company: Company, error: str = ""):
-    return page(request, "people.html", company=company, people=service.staff(con, company["id"]), error=error)
+    return page(request, "people.html", company=company, people=service.staff(con, company["id"]),
+                points=service.point_list(con, company["id"]), error=error)
 
 
 @web.post("/app/people")
 def add_person(con: Db, company: Company, name: Annotated[str, Form()], email: Annotated[str, Form()],
-               password: Annotated[str, Form()]):
+               password: Annotated[str, Form()], where: Annotated[str, Form()] = "", start: Annotated[bool, Form()] = False):
+    back = "/app/start/people" if start else "/app/people"
     try:
-        service.add_user(con, company["id"], name, service.STAFF, email, password)
+        user_id = service.add_user(con, company["id"], name, service.STAFF, email, password)
+        service.put_in_charge(con, company["id"], user_id, where)
     except service.ServiceError as error:
-        return refuse(con, "/app/people", error)
-    return go("/app/people")
+        return refuse(con, back, error)
+    return go(back)
 
 
 @web.post("/app/templates/bakery")
 def add_bakery_template(con: Db, company: Company):
-    service.create_template(con, company["id"], "Пекарня, обычная проверка", bakery.CHECKLIST)
+    service.create_template(con, company["id"], bakery.CHECKLIST_NAME, bakery.CHECKLIST)
     return go("/app")
 
 

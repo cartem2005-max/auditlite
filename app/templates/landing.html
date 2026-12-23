@@ -9,7 +9,7 @@
 <span class="peek" aria-hidden="true"><svg viewBox="0 0 138 150"><path d="M0 102h138v48H0z" fill="#e4e4e8"/><g transform="translate(43 16) scale(.77)"><path d="M4 38 15 15h38l11 23v80q0 5-5 5H9q-5 0-5-5z"/><rect x="13" y="3" width="42" height="13" rx="3"/><path d="M4 38h60M14 16h40" stroke="#fff" stroke-width="3"/><path d="M4 74q15-12 30 0t30 0v27H4z" fill="#a3a3ac"/></g><rect x="29" y="109" width="80" height="32" rx="9" fill="#f2430d"/><text x="69" y="132" fill="#fff" font-size="18" font-weight="600" text-anchor="middle">22.12</text></svg>Просрочено</span></a>
 <a class="door fix" href="{{ url('/login?as=staff') }}"><b>Я исправляю</b><small>Получаю задачи <span>и исправляю замечания</span></small><i>{{ ui.icon("right") }}</i>
 <span class="peek" aria-hidden="true"><em>до 18:00</em>Списать молоко 22.12<u><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg></u></span></a>
-<a class="lnk" href="{{ url('/signup') }}">Завести свою сеть</a>
+<a class="new" href="{{ url('/signup') }}"><span><small>Впервые здесь?</small><b>Подключить свои пекарни</b></span>{{ ui.icon("right") }}</a>
 </div>
 {% include "intro.html" %}
 {% endblock %}

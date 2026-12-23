@@ -60,6 +60,15 @@ def staff_id(con, company_id: int, value: str) -> int | None:
     return int(value)
 
 
+def put_in_charge(con, company_id: int, user_id: int, where: str) -> None:
+    """Где работает сотрудник: одна пекарня, все сразу («all») или пока нигде."""
+    if where == "all":
+        con.execute("UPDATE points SET user_id=? WHERE company_id=?", (user_id, company_id))
+    elif where:
+        if not con.execute("UPDATE points SET user_id=? WHERE company_id=? AND CAST(id AS TEXT)=?", (user_id, company_id, where)).rowcount:
+            raise ServiceError("Такой пекарни нет")
+
+
 # --- шаблон ---
 
 def create_template(con, company_id: int, name: str, items: list[dict], status: str = "ready") -> int:
@@ -289,9 +298,13 @@ def reopen_task(con, task: sqlite3.Row, comment: str, now: datetime) -> None:
 
 # --- сводка ---
 
+def point_list(con, company_id: int) -> list[sqlite3.Row]:
+    return con.execute("SELECT * FROM point_list WHERE company_id=? ORDER BY id", (company_id,)).fetchall()
+
+
 def summary(con, company_id: int) -> list[dict]:
     points = []
-    for p in con.execute("SELECT * FROM point_list WHERE company_id=? ORDER BY id", (company_id,)):
+    for p in point_list(con, company_id):
         last = con.execute("SELECT * FROM audits WHERE point_id=? AND finished_at IS NOT NULL ORDER BY finished_at DESC, id DESC LIMIT 2",
                            (p["id"],)).fetchall()
         now = local_now(p["tz"])

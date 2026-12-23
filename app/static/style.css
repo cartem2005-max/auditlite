@@ -68,12 +68,13 @@ dialog::backdrop{background:#0b0b0c73;animation:dim .3s}@keyframes dim{from{opac
 .brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:19px;letter-spacing:-.03em}.brand svg{width:26px;height:26px}
 .door{position:relative;flex:1;min-height:188px;max-height:320px;overflow:hidden;padding:22px;border-radius:28px;background:var(--soft);text-decoration:none;transition:transform .35s var(--ease);-webkit-tap-highlight-color:transparent}.door:active{transform:scale(.98)}
 .door+.door{margin-top:12px}.door b{display:block;font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.025em}.door small{width:52%;max-width:170px;margin-top:8px;font-size:16px;line-height:1.38}.door small span{display:block;white-space:nowrap}
+.new{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding:12px 22px;border-radius:22px;box-shadow:inset 0 0 0 1.5px var(--line);text-decoration:none}.new b{font-weight:600;letter-spacing:-.015em}.new small{font-size:14px}
 .door>i{position:absolute;left:22px;bottom:22px;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--ink);color:#fff}
 .peek{position:absolute;right:22px;bottom:-12px;width:138px;height:208px;overflow:hidden;border-radius:22px;background:#fff;color:var(--ink);box-shadow:0 0 0 1px #e4e4e8,0 20px 40px -20px #0006;font-size:14px;font-weight:600;letter-spacing:-.01em;text-align:center;transform:rotate(6deg);transition:transform .6s var(--ease)}.peek svg{display:block;width:100%;margin-bottom:9px}
 .fix{background:var(--ink);color:#fff;--mut:#a1a1aa}.fix>i{background:#fff;color:#0b0b0c}
 .fix .peek{bottom:-14px;width:148px;height:176px;padding:16px;box-shadow:none;font-size:17px;line-height:1.2;text-align:left;transform:rotate(-5deg)}.peek em{display:block;margin-bottom:6px;color:var(--acct);font-size:13px;font-style:normal;font-weight:500;letter-spacing:0}.peek u{display:grid;place-items:center;height:48px;margin-top:16px;border-radius:14px;background:#0b0b0c;color:#fff}.peek .i{width:24px;height:24px;margin:0;stroke-width:3}
 @media(hover:hover){.door:hover .peek{transform:translateY(-8px) rotate(3deg)}.fix:hover .peek{transform:translateY(-8px) rotate(-2deg)}}
-@media(max-height:740px){.land h1{margin:12px 0 14px;font-size:29px}.door{min-height:172px;padding:18px 20px}.door>i{left:20px;bottom:18px;width:44px;height:44px}.peek{right:16px;zoom:.72}.door small{width:56%}}
+@media(max-height:740px){.land h1{margin:12px 0 14px;font-size:29px}.door{min-height:172px;padding:18px 20px}.door>i{left:20px;bottom:18px;width:44px;height:44px}.peek{right:14px;zoom:.64}.door small{width:56%;font-size:15px}}
 @media print{body,main{background:#fff;box-shadow:none}.btn,.steps,.back{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,::backdrop{animation:none!important;transition-duration:.01s!important}@view-transition{navigation:none}}
 

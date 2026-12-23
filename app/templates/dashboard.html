@@ -5,14 +5,14 @@
 {% set bad = points|selectattr("level", "equalto", "bad")|list %}
 {% for a in unsent %}{{ ui.push("/app/audits/%d/result" % a.id, "Замечания не отправлены", a.name) }}{% endfor %}
 {% for a in review %}{{ ui.push("/app/audits/%d/review" % a.id, "Исправлено, подтвердите", "%s: %d из %d" % (a.name, a.review, a.total)) }}{% endfor %}
-<h1>{% if not points %}Добавьте первую пекарню{% elif bad|length == 1 %}Одна пекарня требует внимания{% elif bad %}Требуют внимания: {{ bad|length }}{% else %}Срочных проблем нет{% endif %}</h1>
+<h1>{% if not points|selectattr("audited")|list %}Начните с первой проверки{% elif bad|length == 1 %}Одна пекарня требует внимания{% elif bad %}Требуют внимания: {{ bad|length }}{% else %}Срочных проблем нет{% endif %}</h1>
 <p class="mut">{{ company.name }}</p>
-{% if points %}<ul class="rows">
+<ul class="rows">
 {% for p in points %}<li><a class="row" href="{{ url('/app/points/%d' % p.id) }}">{% if p.level == "bad" %}<i class="dot"></i>{% endif %}
 <span><b>{{ p.name }}</b><small class="{{ 'hot' if p.overdue else '' }}">{% if p.overdue %}Просрочено задач: {{ p.overdue }}{% elif p.waiting %}Ждут подтверждения: {{ p.waiting }}{% elif p.open %}В работе: {{ p.open }}{% elif p.audited %}Проверяли {{ p.audited|day }}{% else %}Ещё не проверяли{% endif %}</small></span>
 <span class="s">{% if p.score is not none %}{{ p.score }}{% endif %}{% if p.delta %}<small>{{ "%+d" % p.delta }}</small>{% endif %}</span></a></li>{% endfor %}
-</ul>{% endif %}
-<details {% if not points %}open{% endif %}><summary>Добавить пекарню</summary>
+</ul>
+<details><summary>Добавить пекарню</summary>
 <form method="post" action="{{ url('/app/points') }}">
 <label>Название или адрес<input name="name" required maxlength="80"></label>
 <label>Кто исправляет замечания<select name="user_id"><option value="">Выбрать позже</option>{% for u in people %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></label>

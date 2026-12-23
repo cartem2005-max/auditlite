@@ -18,6 +18,7 @@ _ITEMS = [
     ("Цех", "У раковины есть мыло и полотенца", 5, 0, 0, "plain", "Поставить мыло и полотенца"),
     ("Цех", "Мука и сахар стоят не на полу", 5, 0, 0, "plain", "Убрать мешки с пола"),
 ]
+CHECKLIST_NAME = "Пекарня, обычная проверка"
 CHECKLIST = [dict(zip(("section", "question", "points", "need_photo", "critical", "kind", "task_title"), row)) for row in _ITEMS]
 
 # точка, сколько дней назад проверяли, пункты с ответом «Нет» в каждой проверке
@@ -48,7 +49,7 @@ def _fill(con, password: str) -> None:
     company = insert(con, "companies", name="Наши пекарни", is_demo=1, created_at=utcnow())
     service.add_user(con, company, "Анна", service.CHECKER, READY_CHECKER, password)
     marina = service.add_user(con, company, "Марина", service.STAFF, READY_STAFF, password)
-    template = service.create_template(con, company, "Пекарня, обычная проверка", CHECKLIST)
+    template = service.create_template(con, company, CHECKLIST_NAME, CHECKLIST)
     for name, ages, *history in _POINTS:
         point = insert(con, "points", company_id=company, name=name, user_id=marina)
         for days, failed in zip(ages, history):

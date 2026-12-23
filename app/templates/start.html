@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ "Пекарни" if step == 2 else "Сотрудники" }}{% endblock %}
+{% block before %}{{ ui.setup(step) }}{% endblock %}
+{% block main %}
+{% if step == 2 %}
+<h1>Какие у вас пекарни</h1>
+<p class="mut">Добавьте каждую, у неё будет своя оценка</p>
+{% if points %}<ul class="rows">{% for p in points %}<li class="row"><b>{{ p.name }}</b></li>{% endfor %}</ul>{% endif %}
+<form method="post" action="{{ url('/app/points') }}"><input type="hidden" name="start" value="1">
+<label>Название или адрес<input name="name" required maxlength="80" autocomplete="off" {{ "autofocus" if points }}></label>
+<button class="btn {{ 'sec' if points }}">{{ "Добавить ещё одну" if points else "Добавить пекарню" }}</button></form>
+<div class="grow"></div>
+{% if points %}<a class="btn" style="margin-top:24px" href="{{ url('/app/start/people') }}">Дальше</a>{% endif %}
+{% else %}
+<h1>Кто исправляет замечания</h1>
+<p class="mut">Обычно это администратор или продавец. Дайте человеку почту и пароль, он войдёт через «Я&nbsp;исправляю»</p>
+{% if people %}<ul class="rows">{% for u in people %}<li class="row"><span><b>{{ u.name }}</b><small>{{ u.email }}</small></span><small>{{ points|selectattr("user_id", "equalto", u.id)|map(attribute="name")|join(", ") }}</small></li>{% endfor %}</ul>{% endif %}
+{% if people %}<details><summary>Добавить ещё одного</summary>{{ ui.person(points, True) }}</details>{% else %}{{ ui.person(points, True) }}{% endif %}
+<div class="grow"></div>
+<form method="post" action="{{ url('/app/start/done') }}">{% if people %}<button class="btn" style="margin-top:24px">Готово</button>{% else %}<button class="lnk">Добавлю позже</button>{% endif %}</form>
+{% endif %}
+{% endblock %}

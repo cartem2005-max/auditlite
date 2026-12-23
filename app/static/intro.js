@@ -3,7 +3,7 @@
   const main = document.querySelector('main');
   const intro = document.getElementById('intro');
   const land = document.querySelector('.land');
-  const ZOOM = 2740; // мс, отсюда экран телефона начинает расти
+  const ZOOM = 2065; // мс, отсюда экран телефона начинает расти
   let seen = false;
   try { seen = sessionStorage.getItem('intro') === '1'; sessionStorage.setItem('intro', '1'); } catch { /* приватный режим */ }
 

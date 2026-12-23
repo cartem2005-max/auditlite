@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Мои замечания{% endblock %}{% block cls %}dark{% endblock %}{% block theme %}#0b0b0c{% endblock %}
+{% block before %}{{ ui.account(me, accounts) }}{% endblock %}
+{% block main %}
+{% set todo = audits|selectattr("open")|list %}{% set rest = audits|rejectattr("open")|list %}
+<h1>{{ "Нужно исправить" if todo else "Всё исправлено" }}</h1>
+{% if not todo %}<p class="mut">Новые замечания появятся здесь после проверки</p>{% endif %}
+{% for a in todo %}<a class="job" href="{{ url('/my/audits/%d' % a.id) }}"><span class="s">{{ a.score if a.score is not none else "" }}<small>из 100</small></span><b>{{ a.name }}</b><small>Проверка {{ a.finished_at|day }}</small><small class="{{ 'hot' if a.returned else '' }}">{% if a.returned %}Вернули на доработку: {{ a.returned }}{% else %}Осталось исправить: {{ a.open }} из {{ a.total }}{% endif %}</small></a>{% endfor %}
+{% if rest %}<h2>Прошлые проверки</h2><ul class="rows">{% for a in rest %}<li><a class="row" href="{{ url('/my/audits/%d' % a.id) }}"><span><b>{{ a.name }}</b><small>{{ a.finished_at|day }}, {{ "ждёт подтверждения" if a.review else "всё принято" }}</small></span><span class="s">{{ a.score if a.score is not none else "" }}</span></a></li>{% endfor %}</ul>{% endif %}
+<div class="grow"></div>
+{% if todo %}<a class="btn wh" style="margin-top:22px" href="{{ url('/my/audits/%d' % todo[0].id) }}">Открыть замечания</a>{% endif %}
+{% endblock %}

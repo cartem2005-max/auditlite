@@ -1,20 +1,26 @@
 {% extends "base.html" %}
 {% block title %}{{ task.title }}{% endblock %}
+{% block before %}<div class="top">{{ ui.back("/app/points/%d" % point.id, point.name) if task.sent_at else ui.back("/app/audits/%d/result" % task.audit_id, "Итог проверки") }}{% if task.status == "review" and left > 1 %}<span class="mut">осталось {{ left }}</span>{% endif %}</div>{% endblock %}
 {% block main %}
-{% if mine %}<p><a href="{{ url('/app/points/%d' % point.id) }}">К точке</a></p>{% endif %}
-<h1>{{ task.title }}</h1>
-<p class="muted">{{ point.name }}{% if task.responsible %}, отвечает {{ task.responsible }}{% endif %}</p>
-{% if task.details %}<p>{{ task.details }}</p>{% endif %}
-<p class="{{ 'error' if task.overdue else '' }}">{% if task.status == "closed" %}Закрыта{% elif task.overdue %}Просрочена, срок был {{ task.due_at|moment }}{% else %}Сделать до {{ task.due_at|moment }}{% endif %}</p>
-{% if task.status == "open" and task.return_comment %}<p class="error">Вернули: {{ task.return_comment }}</p>{% endif %}
-{% if before %}<h2>Было</h2>{% for p in before %}<img class="photo" src="{{ url('/photo/' + p.filename) }}" alt="Фото до">{% endfor %}{% endif %}
-{% if after %}<h2>Стало</h2>{% for p in after %}<img class="photo" src="{{ url('/photo/' + p.filename) }}" alt="Фото после">{% endfor %}{% endif %}
-{% if task.status == "open" %}
-<form class="auto" method="post" enctype="multipart/form-data"><label class="button">Сфотографировать «после»<input type="file" name="photo" accept="image/*" capture="environment" required></label></form>
-{% elif mine %}
-<details><summary>Вернуть в работу</summary><form method="post" action="{{ url('/app/tasks/%d/reopen' % task.id) }}"><label>Что переделать<input name="comment" required maxlength="500"></label><button class="second">Вернуть</button></form></details>
+<h1>{{ "Исправлено?" if task.status == "review" else task.title }}</h1>
+<p class="mut">{{ task.title if task.status == "review" else task.details }}</p>
+{% if task.status == "review" %}
+<div class="ab">{% if before %}<div class="shot"><img class="ph" src="{{ url('/photo/' + before[0].filename) }}" alt="Фото до"><span>Было</span></div>{% endif %}
+<div class="shot"><img class="ph" src="{{ url('/photo/' + after[-1].filename) }}" alt="Фото после"><span>Стало</span></div></div>
+<p class="mut" style="margin-top:12px">Прислал сотрудник: {{ task.responsible or "без имени" }}</p>
+<div class="grow"></div>
+<div class="pair" style="margin-top:22px"><button class="btn no" type="button" onclick="document.getElementById('back').showModal()">{{ ui.icon("left") }}Вернуть</button>
+<form method="post" action="{{ url('/app/tasks/%d/accept' % task.id) }}"><button class="btn">Принять{{ ui.icon("right") }}</button></form></div>
+{% else %}
+<div style="margin-top:14px">{% if task.status == "open" and people %}<form class="auto" method="post" action="{{ url('/app/tasks/%d/assign' % task.id) }}"><div class="who"><label for="who">Кому</label><select id="who" name="user_id">{% if not task.user_id %}<option value="">Выбрать</option>{% endif %}{% for u in people %}<option value="{{ u.id }}" {% if u.id == task.user_id %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></div></form>{% else %}<div class="fact"><span>Кому</span><b>{{ task.responsible or "Не назначен" }}</b></div>{% endif %}
+<div class="fact"><span>Срок</span><b class="{{ 'hot' if task.overdue else '' }}">{{ task.due_at|moment }}</b></div>
+<div class="fact"><span>Сейчас</span><b class="{{ 'hot' if task.overdue else '' }}">{{ "Исправлено и принято" if task.status == "closed" else "Не отправлена" if not task.sent_at else "Просрочена" if task.overdue else "Исправляют" }}</b></div></div>
+{% if task.status == "open" and task.return_comment %}<p class="mut" style="margin-top:14px">Вы вернули: {{ task.return_comment }}</p>{% endif %}
+{% if after %}<div class="shot"><img class="ph" src="{{ url('/photo/' + after[-1].filename) }}" alt="Фото после"><span>Стало</span></div>{% endif %}
+{% if before %}<div class="shot"><img class="ph" src="{{ url('/photo/' + before[0].filename) }}" alt="Фото до"><span>Было</span></div>{% endif %}
+<div class="grow"></div>
+{% if task.status == "open" and not people %}<a class="btn" style="margin-top:22px" href="{{ url('/app/people') }}">Добавить сотрудника</a>
+{% elif task.status == "closed" %}<button class="lnk" type="button" onclick="document.getElementById('back').showModal()">Вернуть в работу</button>{% endif %}
 {% endif %}
+<dialog id="back" aria-labelledby="bh"><h2 id="bh">Что переделать?</h2><form method="post" action="{{ url('/app/tasks/%d/reopen' % task.id) }}"><input name="comment" required maxlength="500" aria-label="Что переделать" style="margin-top:14px"><button class="btn">Вернуть сотруднику</button></form><form method="dialog"><button class="lnk">Отмена</button></form></dialog>
 {% endblock %}
-{% block script %}<script>
-document.querySelector('.auto input[type=file]')?.addEventListener('change', e => { if (e.target.files.length) e.target.form.submit(); });
-</script>{% endblock %}

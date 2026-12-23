@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 
+APP_NAME = "Корка"
 BASE_PATH = os.getenv("BASE_PATH", "").rstrip("/")
 DATA_DIR = Path(os.getenv("DATA_DIR", "data"))
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "0") == "1"

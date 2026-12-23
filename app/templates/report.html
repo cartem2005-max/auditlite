@@ -1,14 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Отчёт: {{ point.name }}{% endblock %}
 {% block main %}
-{% if mine %}<p><a href="{{ url('/app/points/%d' % point.id) }}">К точке</a></p>{% endif %}
-<h1>{{ point.name }}</h1><p class="muted">Проверка {{ audit.finished_at|day }}</p>
-<p class="total {{ level }}">{% if audit.score is none %}Нет оценки{% else %}{{ audit.score }} из 100{% endif %}</p>
-{% if audit.critical_failed %}<p class="error">Есть критичное нарушение</p>{% endif %}
-<ul class="list">{% for i in items %}
-<li class="block"><b>{{ i.question }}</b><small>{{ {"yes": "Да", "no": "Нет", "na": "Не относится"}[i.answer] }}, {{ i.points if i.answer == "yes" else 0 }} из {{ i.points }}</small>
+{% set all = tasks.values()|sort(attribute="due_at") %}
+<p class="mut">Отчёт о проверке, {{ audit.finished_at|day }}</p><h1>{{ point.name }}</h1>
+{{ ui.score(audit.score) }}<p class="sr">{{ audit.score }} из 100</p>
+{% if audit.critical_failed %}<p class="hot">Есть критичное нарушение</p>{% endif %}
+{% if now_score is not none and now_score != audit.score %}<p>С принятыми исправлениями: {{ now_score }}</p>{% endif %}
+<h2>{{ "Задачи" if all else "Замечаний нет" }}</h2>
+{% if all %}<ul class="rows">{% for t in all %}<li class="row">{% if t.overdue %}<i class="dot"></i>{% endif %}<span><b>{{ t.title }}</b><small class="{{ 'hot' if t.overdue else '' }}">{% if t.responsible %}{{ t.responsible }}, {% endif %}{{ ui.state(t) }}</small></span></li>{% endfor %}</ul>{% endif %}
+<h2>Все пункты</h2>
+<ul class="rows">{% for i in items %}
+<li style="padding:14px 0"><b>{{ i.question }}</b><small>{{ {"yes": "Да", "no": "Нет", "na": "Здесь этого нет"}[i.answer] }}{% if i.answer != "na" %}, {{ i.points if i.answer == "yes" else 0 }} из {{ i.points }}{% endif %}</small>
 {% if i.comment %}<p>{{ i.comment }}</p>{% endif %}
-{% for r in reads.get(i.id, []) %}<p>{{ r.product }}: {{ r.verdict|lower }}</p>{% endfor %}
-{% for p in photos.get(i.id, []) %}<img class="photo" loading="lazy" src="{{ url('/photo/' + p.filename) }}" alt="Фото к пункту">{% endfor %}
-{% if i.id in tasks %}{% set t = tasks[i.id] %}<a href="{{ url('/t/' + t.token) }}">Задача: {{ "закрыта" if t.status == "closed" else "просрочена" if t.overdue else "до " + t.due_at|moment }}</a>{% endif %}</li>{% endfor %}</ul>
+{% for r in reads.get(i.id, []) %}<p class="{{ 'hot' if r.state == 'expired' else '' }}">{{ r.product }}: {{ r.verdict|lower }}</p>{% endfor %}
+{% for p in photos.get(i.id, []) %}<img class="ph" loading="lazy" src="{{ url('/photo/' + p.filename) }}" alt="Фото к пункту">{% endfor %}</li>{% endfor %}</ul>
 {% endblock %}

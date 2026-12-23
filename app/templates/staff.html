@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Замечания: {{ point.name }}{% endblock %}{% block cls %}dark{% endblock %}{% block theme %}#0b0b0c{% endblock %}
+{% set waiting = tasks|selectattr("status", "equalto", "review")|list %}
+{% block before %}{{ ui.staff(1 if todo else 3 if waiting else 4) }}{% endblock %}
+{% block main %}
+{% if todo %}
+<p class="mut">{{ point.name }}, проверка {{ audit.finished_at|day }}</p>
+{{ ui.score(audit.score) }}
+<h1 style="font-size:27px">{% if todo|length == tasks|length %}Замечаний: {{ tasks|length }}{% else %}Осталось исправить: {{ todo|length }}{% endif %}</h1>
+{% else %}
+<h1>{{ "Всё исправлено, ждём подтверждения" if waiting else "Всё принято" }}</h1>
+<p class="mut">{{ "Проверяющий посмотрит фото. Если что-то не так, замечание вернётся сюда." if waiting else "Проверяющий подтвердил исправления." }}</p>
+{% if audit.score is not none and now_score is not none %}<div class="was"><span><small>Было</small>{{ audit.score }}</span><span><small>{{ "Будет" if waiting else "Стало" }}</small>{{ now_score }}</span></div>{% endif %}
+{% endif %}
+<ul class="rows">{% for t in tasks %}<li>{% if t.status == "open" %}<a class="row" href="{{ url('/my/tasks/%d' % t.id) }}">{% else %}<div class="row">{% endif %}{% if t.overdue %}<i class="dot"></i>{% endif %}<span><b>{{ t.title }}</b><small class="{{ 'hot' if t.overdue or (t.status == 'open' and t.return_comment) else '' }}">{% if t.status == "open" and t.return_comment %}Вернули: {{ t.return_comment }}{% else %}{{ ui.state(t)|capitalize }}{% endif %}</small></span>{% if t.status == "open" %}</a>{% else %}</div>{% endif %}</li>{% endfor %}</ul>
+<div class="grow"></div>
+{% if todo %}<a class="btn wh" style="margin-top:22px" href="{{ url('/my/tasks/%d' % todo[0].id) }}">{{ "Исправить" if todo|length == 1 else "Начать с первого" }}</a>
+{% elif accounts and waiting %}{% for u in accounts if u.role == "checker" %}{{ ui.become(u.id, u.name, u.role, "wh") }}{% endfor %}{% endif %}
+<a class="lnk" href="{{ url('/my') }}">На главную</a>
+{% endblock %}

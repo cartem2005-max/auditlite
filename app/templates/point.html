@@ -1,20 +1,19 @@
 {% extends "base.html" %}
 {% block title %}{{ point.name }}{% endblock %}
+{% block before %}<div class="top">{{ ui.back("/app", "Вся сеть") }}</div>{% endblock %}
 {% block main %}
-<p><a href="{{ url('/app') }}">Все точки</a></p>
 <h1>{{ point.name }}</h1>
-{% if point.responsible %}<p class="muted">Отвечает {{ point.responsible }}</p>{% endif %}
-{% for t in templates %}
-<form method="post" action="{{ url('/app/audits') }}"><input type="hidden" name="point_id" value="{{ point.id }}"><input type="hidden" name="template_id" value="{{ t.id }}">
-<button>Начать проверку{% if templates|length > 1 %}: {{ t.name }}{% endif %}</button></form>
-{% else %}<p>Чтобы начать, нужен чек-лист. <a href="{{ url('/app') }}">Взять готовый</a></p>
-{% endfor %}
+{% if point.responsible %}<p class="mut">Отвечает {{ point.responsible }}</p>{% endif %}
 <h2>Задачи</h2>
-<ul class="list">{% for t in tasks %}
-<li><a class="row {{ 'bad' if t.overdue else '' }}" href="{{ url('/t/' + t.token) }}"><span><b>{{ t.title }}</b><small>{% if t.status == "closed" %}Закрыта{% elif t.overdue %}Просрочена, срок был {{ t.due_at|moment }}{% else %}До {{ t.due_at|moment }}{% endif %}</small></span></a></li>
-{% else %}<li class="muted">Задач нет.</li>{% endfor %}</ul>
+<ul class="rows">{% for t in tasks|sort(attribute="due_at") %}
+<li><a class="row" href="{{ url('/app/tasks/%d' % t.id) }}">{% if t.overdue %}<i class="dot"></i>{% endif %}<span><b>{{ t.title }}</b><small class="{{ 'hot' if t.overdue else '' }}">{{ ui.state(t)|capitalize }}</small></span></a></li>
+{% else %}<li class="row mut">Задач нет</li>{% endfor %}</ul>
 <h2>Проверки</h2>
-<ul class="list">{% for a in audits %}
-<li><a class="row" href="{{ url('/r/' + a.report_token) }}"><span><b>{{ a.finished_at|day }}</b></span><span class="score">{{ a.score if a.score is not none else "нет" }}</span></a></li>
-{% else %}<li class="muted">Ещё не проверяли.</li>{% endfor %}</ul>
+<ul class="rows">{% for a in audits %}
+<li><a class="row" href="{{ url('/r/' + a.report_token) }}"><span><b>{{ a.finished_at|day }}</b></span><span class="s">{{ a.score if a.score is not none else "нет" }}</span></a></li>
+{% else %}<li class="row mut">Ещё не проверяли</li>{% endfor %}</ul>
+<div class="grow"></div>
+{% for t in templates %}<form method="post" action="{{ url('/app/audits') }}"><input type="hidden" name="point_id" value="{{ point.id }}"><input type="hidden" name="template_id" value="{{ t.id }}">
+<button class="btn" {% if loop.first %}style="margin-top:24px"{% endif %}>{% if templates|length > 1 %}{{ t.name }}{% else %}Начать проверку{% endif %}</button></form>
+{% else %}<a class="btn" style="margin-top:24px" href="{{ url('/app') }}">Сначала взять чек-лист</a>{% endfor %}
 {% endblock %}

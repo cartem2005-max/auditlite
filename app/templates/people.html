@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Сотрудники{% endblock %}
+{% block before %}<div class="top">{{ ui.back("/app", "Вся сеть") }}</div>{% endblock %}
+{% block main %}
+<h1>Сотрудники</h1>
+<p class="mut">Каждый входит под своей почтой и видит только свои замечания</p>
+<ul class="rows">{% for u in people %}<li class="row"><span><b>{{ u.name }}</b><small>{{ "учётка для демо" if company.is_demo and not u.password_hash else u.email }}</small></span></li>{% else %}<li class="row mut">Пока никого</li>{% endfor %}</ul>
+<h2>Добавить сотрудника</h2>
+<form method="post">
+<label>Имя<input name="name" required maxlength="80" autocomplete="off"></label>
+<label>Почта для входа<input name="email" type="email" required autocomplete="off"></label>
+<label>Пароль, от 8 знаков<input name="password" required minlength="8" autocomplete="off"></label>
+<button class="btn">Добавить</button></form>
+{% endblock %}

@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Завершить проверку{% endblock %}
+{% block before %}{{ ui.checker(2) }}{% endblock %}
 {% block main %}
-<h1>{{ "Осталось доделать" if left else "Всё отвечено" }}</h1>
-<ul class="list">{% for i in items %}
-<li><a class="row {{ 'bad' if i.answer == 'no' else '' }}" href="{{ url('/app/audits/%d/%d' % (audit.id, i.pos)) }}"><span><b>{{ i.pos }}. {{ i.question }}</b><small>{% if loop.index0 in left %}{{ left[loop.index0] }}{% else %}{{ {"yes": "Да", "no": "Нет, будет задача", "na": "Не относится"}[i.answer] }}{% endif %}</small></span></a></li>{% endfor %}</ul>
-{% if not left %}<form method="post"><button>Завершить проверку</button></form>{% endif %}
+<h1>{{ "Осталось доделать: %d" % left|length if left else "Всё отвечено" }}</h1>
+<p class="mut">Любой ответ можно поменять, нажмите на него</p>
+<ul class="rows">{% for i in items %}
+<li><a class="row" href="{{ url('/app/audits/%d/%d' % (audit.id, i.pos)) }}">{% if loop.index0 in left %}<i class="dot"></i>{% endif %}<span><b>{{ i.question }}</b><small class="{{ 'hot' if loop.index0 in left else '' }}">{% if loop.index0 in left %}{{ left[loop.index0]|capitalize }}{% else %}{{ {"yes": "Да", "no": "Нет, будет задача", "na": "Здесь этого нет"}[i.answer] }}{% endif %}</small></span></a></li>{% endfor %}</ul>
+<div class="grow"></div>
+{% if left %}<a class="btn" style="margin-top:24px" href="{{ url('/app/audits/%d/%d' % (audit.id, (left.keys()|list)[0] + 1)) }}">Доделать</a>{% else %}<form method="post"><button class="btn" style="margin-top:24px">Завершить проверку</button></form>{% endif %}
 {% endblock %}

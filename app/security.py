@@ -15,6 +15,8 @@ def hash_password(password: str) -> str:
 
 
 def check_password(password: str, stored: str) -> bool:
+    if not stored:  # учётка из демо: в неё входят только кнопкой
+        return False
     salt, digest = stored.split(":")
     probe = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1).hex()
     return hmac.compare_digest(probe, digest)
@@ -24,21 +26,22 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def open_session(con: sqlite3.Connection, company_id: int) -> str:
+def open_session(con: sqlite3.Connection, user_id: int) -> str:
     """В базе лежит только отпечаток: утечка базы не даёт войти."""
     token = secrets.token_urlsafe(32)
     expires = (datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)).isoformat(timespec="seconds")
-    insert(con, "sessions", token_hash=_digest(token), company_id=company_id, expires_at=expires)
+    insert(con, "sessions", token_hash=_digest(token), user_id=user_id, expires_at=expires)
     return token
 
 
-def session_company(con: sqlite3.Connection, token: str | None) -> sqlite3.Row | None:
+def session_account(con: sqlite3.Connection, token: str | None) -> sqlite3.Row | None:
+    """Компания и человек, который вошёл: id и name от компании, user_* от человека."""
     if not token:
         return None
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     return con.execute(
-        "SELECT c.* FROM sessions s JOIN companies c ON c.id=s.company_id WHERE s.token_hash=? AND s.expires_at>?",
-        (_digest(token), now)).fetchone()
+        "SELECT c.*, u.id AS user_id, u.name AS user_name, u.role FROM sessions s JOIN users u ON u.id=s.user_id "
+        "JOIN companies c ON c.id=u.company_id WHERE s.token_hash=? AND s.expires_at>?", (_digest(token), now)).fetchone()
 
 
 def close_session(con: sqlite3.Connection, token: str | None) -> None:

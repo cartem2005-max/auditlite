@@ -1,23 +1,26 @@
 {% extends "base.html" %}
 {% block title %}{{ company.name }}{% endblock %}
+{% block before %}{{ ui.account(company, accounts) }}{% endblock %}
 {% block main %}
-<header><h1>{{ company.name }}</h1><form method="post" action="{{ url('/logout') }}"><button class="link">Выйти</button></form></header>
-{% if company.is_demo %}<p class="muted">Это демо: точки, люди и баллы выдуманы.</p>{% endif %}
-{% if not templates %}
-<section><h2>Сначала чек-лист</h2><p>Возьмите готовый для пекарни, 11 пунктов.</p>
-<form method="post" action="{{ url('/app/templates/bakery') }}"><button>Взять готовый</button></form></section>
-{% endif %}
-<ul class="list">
-{% for p in points %}
-<li><a class="row {{ p.level }}" href="{{ url('/app/points/%d' % p.id) }}">
-<span><b>{{ p.name }}</b><small>{% if p.overdue %}Просрочено задач: {{ p.overdue }}{% elif p.open %}Открыто задач: {{ p.open }}{% elif p.audited %}Задач нет{% else %}Ещё не проверяли{% endif %}</small></span>
-<span class="score">{{ p.score if p.score is not none else "нет" }}{% if p.delta %}<small>{{ "%+d" % p.delta }}</small>{% endif %}</span></a></li>
-{% else %}<li class="muted">Точек пока нет, добавьте первую.</li>
-{% endfor %}
-</ul>
-<details {% if not points %}open{% endif %}><summary>Добавить точку</summary>
+{% set bad = points|selectattr("level", "equalto", "bad")|list %}
+{% for a in unsent %}{{ ui.push("/app/audits/%d/result" % a.id, "Замечания не отправлены", a.name) }}{% endfor %}
+{% for a in review %}{{ ui.push("/app/audits/%d/review" % a.id, "Исправлено, подтвердите", "%s: %d из %d" % (a.name, a.review, a.total)) }}{% endfor %}
+<h1>{% if not points %}Добавьте первую пекарню{% elif bad|length == 1 %}Одна пекарня требует внимания{% elif bad %}Требуют внимания: {{ bad|length }}{% else %}Срочных проблем нет{% endif %}</h1>
+<p class="mut">{{ company.name }}{% if company.is_demo %}, данные вымышленные{% endif %}</p>
+{% if points %}<ul class="rows">
+{% for p in points %}<li><a class="row" href="{{ url('/app/points/%d' % p.id) }}">{% if p.level == "bad" %}<i class="dot"></i>{% endif %}
+<span><b>{{ p.name }}</b><small class="{{ 'hot' if p.overdue else '' }}">{% if p.overdue %}Просрочено задач: {{ p.overdue }}{% elif p.waiting %}Ждут подтверждения: {{ p.waiting }}{% elif p.open %}В работе: {{ p.open }}{% elif p.audited %}Проверяли {{ p.audited|day }}{% else %}Ещё не проверяли{% endif %}</small></span>
+<span class="s">{% if p.score is not none %}{{ p.score }}{% endif %}{% if p.delta %}<small>{{ "%+d" % p.delta }}</small>{% endif %}</span></a></li>{% endfor %}
+</ul>{% endif %}
+<details {% if not points %}open{% endif %}><summary>Добавить пекарню</summary>
 <form method="post" action="{{ url('/app/points') }}">
 <label>Название или адрес<input name="name" required maxlength="80"></label>
-<label>Кто отвечает за точку<input name="responsible" maxlength="80"></label>
-<button>Добавить</button></form></details>
+<label>Кто исправляет замечания<select name="user_id"><option value="">Выбрать позже</option>{% for u in people %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></label>
+<button class="btn sec">Добавить</button></form></details>
+<a class="row" style="min-height:48px;font-weight:500" href="{{ url('/app/people') }}"><span>Сотрудники: {{ people|length }}</span>{{ ui.icon("right") }}</a>
+<div class="grow"></div>
+{% if not templates %}<form method="post" action="{{ url('/app/templates/bakery') }}"><button class="btn">Взять готовый чек-лист</button></form>
+{% elif unfinished %}<a class="btn" href="{{ url('/app/audits/%d/finish' % unfinished.id) }}">Продолжить: {{ unfinished.name }}</a>
+{% elif following %}<form method="post" action="{{ url('/app/audits') }}"><input type="hidden" name="point_id" value="{{ following.id }}"><input type="hidden" name="template_id" value="{{ templates[0].id }}"><button class="btn {{ 'sec' if review or unsent else '' }}">Начать проверку</button></form>
+<p class="mut" style="text-align:center;margin-top:10px;font-size:15px">{{ following.name }}, {{ "давно не проверяли" if following.audited else "ещё не проверяли" }}</p>{% endif %}
 {% endblock %}

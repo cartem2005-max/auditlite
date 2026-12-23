@@ -10,13 +10,14 @@ CREATE TABLE IF NOT EXISTS companies(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, is_demo INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('checker','staff')),
   email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(
-  token_hash TEXT PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS points(
   id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
-  name TEXT NOT NULL, responsible TEXT NOT NULL DEFAULT '', tz TEXT NOT NULL DEFAULT 'Europe/Moscow');
+  name TEXT NOT NULL, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, tz TEXT NOT NULL DEFAULT 'Europe/Moscow');
 CREATE TABLE IF NOT EXISTS templates(
   id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', created_at TEXT NOT NULL);
@@ -27,20 +28,21 @@ CREATE TABLE IF NOT EXISTS template_items(
 CREATE TABLE IF NOT EXISTS audits(
   id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   point_id INTEGER NOT NULL REFERENCES points(id) ON DELETE CASCADE, template_name TEXT NOT NULL,
-  started_at TEXT NOT NULL, finished_at TEXT, score INTEGER, critical_failed INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT NOT NULL, finished_at TEXT, sent_at TEXT, score INTEGER, critical_failed INTEGER NOT NULL DEFAULT 0,
   report_token TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS audit_items(
   id INTEGER PRIMARY KEY, audit_id INTEGER NOT NULL REFERENCES audits(id) ON DELETE CASCADE,
   pos INTEGER NOT NULL, section TEXT NOT NULL, question TEXT NOT NULL, points INTEGER NOT NULL,
   need_photo INTEGER NOT NULL, critical INTEGER NOT NULL, kind TEXT NOT NULL, task_title TEXT NOT NULL,
-  answer TEXT, comment TEXT NOT NULL DEFAULT '', UNIQUE(audit_id, pos));
+  answer TEXT, comment TEXT NOT NULL DEFAULT '', assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  due_at TEXT, UNIQUE(audit_id, pos));
 CREATE TABLE IF NOT EXISTS tasks(
   id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   audit_item_id INTEGER NOT NULL UNIQUE REFERENCES audit_items(id) ON DELETE CASCADE,
   point_id INTEGER NOT NULL REFERENCES points(id) ON DELETE CASCADE, title TEXT NOT NULL,
-  details TEXT NOT NULL DEFAULT '', responsible TEXT NOT NULL, due_at TEXT NOT NULL,
+  details TEXT NOT NULL DEFAULT '', user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, due_at TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'open', return_comment TEXT NOT NULL DEFAULT '',
-  token TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, closed_at TEXT, photos_before_return INTEGER NOT NULL DEFAULT 0);
+  created_at TEXT NOT NULL, closed_at TEXT, photos_before_return INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS photos(
   id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   filename TEXT NOT NULL UNIQUE, audit_item_id INTEGER REFERENCES audit_items(id) ON DELETE CASCADE,
@@ -52,6 +54,11 @@ CREATE TABLE IF NOT EXISTS expiry_reads(
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   type TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(company_id, type));
+CREATE VIEW IF NOT EXISTS point_list AS
+  SELECT p.*, COALESCE(u.name,'') AS responsible FROM points p LEFT JOIN users u ON u.id=p.user_id;
+CREATE VIEW IF NOT EXISTS task_list AS
+  SELECT t.*, COALESCE(u.name,'') AS responsible, i.audit_id, a.sent_at FROM tasks t
+  JOIN audit_items i ON i.id=t.audit_item_id JOIN audits a ON a.id=i.audit_id LEFT JOIN users u ON u.id=t.user_id;
 """
 
 

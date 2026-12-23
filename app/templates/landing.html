@@ -1,7 +1,12 @@
 {% extends "base.html" %}
 {% block main %}
-<h1>Проверка пекарен с телефона</h1>
-<p>Управляющий проходит чек-лист, снимает продукты, сервис считает сроки и ставит задачи. Для сетей на 3–30 точек.</p>
-<form method="post" action="{{ url('/demo') }}"><button>Открыть демо</button></form>
-<p><a href="{{ url('/signup') }}">Завести свою сеть</a> или <a href="{{ url('/login') }}">войти</a></p>
+<div class="show" aria-hidden="true"><span class="side l">Нет</span><span class="side r">Да</span>
+<div class="mini b"><div></div></div>
+<div class="mini a"><div><img src="{{ url('/static/pics/case.svg') }}" alt=""></div><p>Витрина чистая?</p><i class="y">Да</i><i class="n">Нет</i></div></div>
+<h1>Проверьте пекарню, листая карточки</h1>
+<p class="mut" style="margin-bottom:12px">Вправо, если всё в порядке. Влево, если нет, и сотрудник сразу получит задачу. Для сетей на 3–30 точек.</p>
+<form method="post" action="{{ url('/demo') }}"><button class="btn">Открыть демо</button></form>
+<a class="lnk" href="{{ url('/signup') }}">Завести свою сеть</a>
+<div id="intro" aria-hidden="true"><span class="mark">{{ ui.mark() }}</span><b>{% for c in app_name %}<i style="--n:{{ loop.index0 }}">{{ c }}</i>{% endfor %}</b><p>Проверка пекарен от корки до корки</p></div>
 {% endblock %}
+{% block script %}<script src="{{ url('/static/intro.js') }}"></script>{% endblock %}

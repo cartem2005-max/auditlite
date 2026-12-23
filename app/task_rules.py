@@ -1,7 +1,10 @@
-"""Статусы задачи. Хранятся два: open и closed. Просрочка считается на лету, иначе она врёт."""
+"""Статусы задачи: open -> review -> closed. Просрочка не хранится, а считается, иначе она врёт.
+
+Сотрудник присылает фото «после», задача ждёт проверяющего. Он принимает её или возвращает.
+"""
 from datetime import datetime, time, timedelta
 
-OPEN, CLOSED = "open", "closed"
+OPEN, REVIEW, CLOSED = "open", "review", "closed"
 
 
 class TaskError(ValueError):
@@ -16,17 +19,23 @@ def due(now: datetime, *, expired_product: bool, critical: bool) -> datetime:
     return datetime.combine(now.date() + timedelta(days=1 if critical else 3), time(20))
 
 
-def close(status: str, new_photos: int) -> str:
-    if status == CLOSED:
-        raise TaskError("Задача уже закрыта")
+def submit(status: str, new_photos: int) -> str:
+    if status != OPEN:
+        raise TaskError("Фото уже отправлено")
     if new_photos < 1:
         raise TaskError("Нужно фото «после»")
+    return REVIEW
+
+
+def accept(status: str) -> str:
+    if status != REVIEW:
+        raise TaskError("Принимать пока нечего: фото «после» нет")
     return CLOSED
 
 
 def reopen(status: str, comment: str) -> str:
     if status == OPEN:
-        raise TaskError("Задача и так открыта")
+        raise TaskError("Задача и так у сотрудника")
     if not comment.strip():
         raise TaskError("Напишите, что переделать")
     return OPEN

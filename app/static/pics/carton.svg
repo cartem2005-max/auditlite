@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="60 150 460 560" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="c-wall" cx=".22" cy=".12" r="1.1">
+    <stop offset="0" stop-color="#f1f5f7"/><stop offset=".5" stop-color="#d3dce1"/><stop offset="1" stop-color="#a3b0b9"/>
+  </radialGradient>
+  <linearGradient id="c-shelf" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#b9c5cc"/><stop offset="1" stop-color="#e6edf0"/>
+  </linearGradient>
+  <linearGradient id="c-edge" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#d7ebe6"/><stop offset=".3" stop-color="#9dbdb6"/><stop offset="1" stop-color="#6f948e"/>
+  </linearGradient>
+  <linearGradient id="c-under" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#5b666e"/><stop offset="1" stop-color="#7d8991"/>
+  </linearGradient>
+  <linearGradient id="c-top" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#59646c"/><stop offset="1" stop-color="#8a969e"/>
+  </linearGradient>
+  <linearGradient id="c-front" x1="0" y1="0" x2=".9" y2="1">
+    <stop offset="0" stop-color="#fffefa"/><stop offset="1" stop-color="#ece7db"/>
+  </linearGradient>
+  <linearGradient id="c-side" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#cdc8bb"/><stop offset="1" stop-color="#aea99d"/>
+  </linearGradient>
+  <linearGradient id="c-roof" x1="0" y1="1" x2=".3" y2="0">
+    <stop offset="0" stop-color="#f4f0e6"/><stop offset="1" stop-color="#fffefb"/>
+  </linearGradient>
+  <linearGradient id="c-steel" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#aeb6bb"/><stop offset=".45" stop-color="#e3e7ea"/><stop offset="1" stop-color="#8d969c"/>
+  </linearGradient>
+  <linearGradient id="c-jar" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#f1ead6"/><stop offset=".3" stop-color="#fbf6e8"/><stop offset="1" stop-color="#cfc6ad"/>
+  </linearGradient>
+  <linearGradient id="c-fshade" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#1a2230" stop-opacity=".13"/>
+  </linearGradient>
+  <linearGradient id="c-cap" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#3a6cc4"/><stop offset="1" stop-color="#173468"/>
+  </linearGradient>
+  <filter id="c-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
+  <filter id="c-soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="11"/></filter>
+  <filter id="c-tight" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="3"/></filter>
+
+  </defs>
+    <!-- стенка холодильника -->
+    <rect width="600" height="800" fill="url(#c-wall)"/>
+    <!-- верхняя полка снизу -->
+    <rect y="46" width="600" height="34" fill="#39444d" opacity=".28" filter="url(#c-soft)"/>
+    <rect width="600" height="48" fill="url(#c-top)"/>
+    <rect y="46" width="600" height="3" fill="#cfe3de" opacity=".7"/>
+    <!-- соседи не в фокусе -->
+    <g filter="url(#c-blur)">
+      <rect x="-70" y="468" width="200" height="150" rx="10" fill="url(#c-steel)"/>
+      <rect x="-76" y="454" width="212" height="20" rx="7" fill="#e9edef"/>
+      <rect x="-70" y="600" width="200" height="18" fill="#59636a" opacity=".35"/>
+      <rect x="512" y="426" width="150" height="192" rx="20" fill="url(#c-jar)"/>
+      <rect x="518" y="402" width="140" height="32" rx="6" fill="#33424f"/>
+      <rect x="528" y="440" width="10" height="150" rx="5" fill="#fff" opacity=".55"/>
+    </g>
+    <!-- полка -->
+    <rect y="604" width="600" height="14" fill="#4a555d" opacity=".22" filter="url(#c-tight)"/>
+    <rect y="612" width="600" height="96" fill="url(#c-shelf)"/>
+    <!-- тень от пачки -->
+    <polygon points="392,674 482,655 640,628 640,702 470,704" fill="#2e3840" opacity=".42" filter="url(#c-soft)"/>
+    <polygon points="200,662 395,676 484,657 470,650 395,668 205,656" fill="#1d252c" opacity=".55" filter="url(#c-tight)"/>
+    <!-- кромка полки и низ -->
+    <rect y="706" width="600" height="18" fill="url(#c-edge)"/>
+    <rect y="706" width="600" height="2" fill="#fff" opacity=".85"/>
+    <rect y="724" width="600" height="76" fill="url(#c-under)"/>
+
+    <!-- пачка: боковая грань -->
+    <polygon points="395,318 480,301 480,655 395,672" fill="url(#c-side)"/>
+    <g transform="matrix(1 -0.2 0 1 395 318)">
+      <rect x="0" y="258" width="85" height="96" fill="#1d4386"/>
+      <g fill="#5d6470" opacity=".55">
+        <rect x="10" y="40" width="50" height="4"/>
+        <rect x="10" y="56" width="64" height="2.5"/><rect x="10" y="64" width="58" height="2.5"/>
+        <rect x="10" y="72" width="62" height="2.5"/><rect x="10" y="80" width="44" height="2.5"/>
+        <rect x="10" y="96" width="64" height="2.5"/><rect x="10" y="104" width="52" height="2.5"/>
+        <rect x="10" y="112" width="60" height="2.5"/><rect x="10" y="120" width="38" height="2.5"/>
+        <rect x="10" y="140" width="64" height="2.5"/><rect x="10" y="148" width="56" height="2.5"/>
+        <rect x="10" y="156" width="48" height="2.5"/>
+      </g>
+      <rect x="12" y="186" width="60" height="44" fill="#f3f0e7"/>
+      <g fill="#2b2b2f">
+        <rect x="17" y="191" width="2" height="30"/><rect x="21" y="191" width="1" height="30"/><rect x="24" y="191" width="3" height="30"/>
+        <rect x="29" y="191" width="1" height="30"/><rect x="32" y="191" width="2" height="30"/><rect x="36" y="191" width="1" height="30"/>
+        <rect x="39" y="191" width="3" height="30"/><rect x="44" y="191" width="1" height="30"/><rect x="47" y="191" width="2" height="30"/>
+        <rect x="51" y="191" width="3" height="30"/><rect x="56" y="191" width="1" height="30"/><rect x="59" y="191" width="2" height="30"/>
+        <rect x="63" y="191" width="1" height="30"/><rect x="66" y="191" width="2" height="30"/>
+      </g>
+      <rect x="0" y="0" width="85" height="354" fill="#20262e" opacity=".2"/>
+    </g>
+    <!-- боковой фронтон -->
+    <polygon points="395,318 480,301 437.5,234.5" fill="#b9b4a7"/>
+    <polygon points="437.5,234.5 480,301 437.5,309.5" fill="#a39e92"/>
+    <line x1="437.5" y1="234.5" x2="437.5" y2="309.5" stroke="#8d887c" stroke-width="1"/>
+    <!-- гребень -->
+    <polygon points="437.5,234.5 442,233.6 442,207.6 437.5,208.5" fill="#aaa598"/>
+    <polygon points="247.5,222.5 437.5,234.5 437.5,208.5 247.5,196.5" fill="#f3efe5"/>
+    <g stroke="#cfc9bb" stroke-width="1.2">
+      <line x1="247.5" y1="204.5" x2="437.5" y2="216.5"/><line x1="247.5" y1="210.5" x2="437.5" y2="222.5"/><line x1="247.5" y1="216.5" x2="437.5" y2="228.5"/>
+    </g>
+    <!-- скат крыши -->
+    <polygon points="205,306 395,318 437.5,234.5 247.5,222.5" fill="url(#c-roof)"/>
+    <line x1="205" y1="306" x2="395" y2="318" stroke="#d8d2c4" stroke-width="1.2"/>
+    <!-- крышка -->
+    <g transform="rotate(3.6 322 270)">
+      <ellipse cx="328" cy="281" rx="33" ry="15" fill="#3a4250" opacity=".3" filter="url(#c-tight)"/>
+      <ellipse cx="322" cy="277" rx="31" ry="15.5" fill="#132c5a"/>
+      <rect x="292" y="262" width="60" height="14" fill="url(#c-cap)"/>
+      <ellipse cx="322" cy="276" rx="30" ry="14" fill="url(#c-cap)"/>
+      <ellipse cx="322" cy="262" rx="30" ry="14" fill="#3f72cc"/>
+      <ellipse cx="322" cy="262" rx="22" ry="9.5" fill="none" stroke="#6b97e2" stroke-width="1.5" opacity=".8"/>
+      <path d="M300 258a26 11 0 0 1 22-7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".55"/>
+    </g>
+    <!-- лицевая грань -->
+    <polygon points="205,306 395,318 395,672 205,660" fill="url(#c-front)"/>
+    <g transform="matrix(1 0.0632 0 1 205 306)">
+      <path d="M0 250C36 226 76 280 118 252S168 236 190 246V354H0Z" fill="#d9e5f6"/>
+      <path d="M0 264C40 240 80 292 120 264S170 248 190 258V354H0Z" fill="#1f4a96"/>
+      <text font-family="Consolas,Menlo,monospace" x="14" y="41" font-size="14.5" font-weight="500" fill="#26262a" letter-spacing=".2">ГОДЕН ДО 21.12.26</text>
+      <text font-family="Consolas,Menlo,monospace" x="14" y="58" font-size="10.5" fill="#26262a" opacity=".75">ПАРТ. 0412 Л3 03:17</text>
+      <text x="95" y="108" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1f4a96" letter-spacing="2.2">ТИХИЙ ЛУГ</text>
+      <path d="M72 118h46" stroke="#1f4a96" stroke-width="1.2"/>
+      <text x="95" y="166" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-weight="700" font-size="41" fill="#1b2740">Сливки</text>
+      <text x="95" y="218" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="700" fill="#1f4a96">33 %</text>
+      <text x="95" y="238" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#4a5362">для взбивания</text>
+      <text x="95" y="314" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#fff">500 г</text>
+      <text x="95" y="332" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="9" fill="#fff" opacity=".85">ультрапастеризованные</text>
+      <rect width="190" height="354" fill="url(#c-fshade)"/>
+      <rect width="5" height="354" fill="#fff" opacity=".5"/>
+    </g>
+    <line x1="395" y1="318" x2="395" y2="672" stroke="#fff" stroke-width="1.6" opacity=".7"/>
+  </svg>

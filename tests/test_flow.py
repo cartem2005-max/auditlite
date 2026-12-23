@@ -1,14 +1,15 @@
 """Сквозной сценарий через настоящие страницы, как в браузере."""
-import re
 from datetime import date, timedelta
 
 from app import db
 
 
 def register(client, email="a@example.com"):
-    page = client.post("/signup", data={"company": "Хлеб", "email": email, "password": "12345678"})
+    page = client.post("/signup", data={"company": "Хлеб", "name": "Анна", "email": email, "password": "12345678"})
     assert page.url.path == "/app"
-    client.post("/app/points", data={"name": "Лесная", "responsible": "Марина"})
+    client.post("/app/people", data={"name": "Марина", "email": "m-" + email, "password": "87654321"})
+    marina = one("SELECT id FROM users WHERE email=?", "m-" + email)[0]
+    client.post("/app/points", data={"name": "Лесная", "user_id": marina})
     client.post("/app/templates/bakery")
 
 
@@ -45,36 +46,49 @@ def _items(audit_id):
         con.close()
 
 
-def test_expired_cream_becomes_a_task_and_is_closed_by_photo(new_client, picture):
-    client = new_client()
+def test_two_people_from_check_to_confirmation(new_client, picture):
+    """Проверяющий находит просрочку, сотрудник исправляет в своей учётке, проверяющий подтверждает."""
+    client, staff = new_client(), new_client()
     register(client)
+    page = staff.post("/login", data={"email": "m-a@example.com", "password": "87654321"})
+    assert page.url.path == "/my" and "Всё исправлено" in page.text
+
     base = pass_audit(client, picture, date.today() - timedelta(days=5))
-    report = client.post(base + "/finish")
-    assert "65 из 100" in report.text and "Есть критичное нарушение" in report.text
+    result = client.post(base + "/finish")
+    assert ">65<" in result.text and "Есть критичное нарушение" in result.text and "Отправить: Марина" in result.text
     client.post(base + "/finish")
     assert one("SELECT COUNT(*) FROM tasks")[0] == 2
+    assert "Всё исправлено" in staff.get("/my").text and staff.get("/my/tasks/1").status_code == 404  # ещё не отправлено
+    assert "Проверка закончена" in client.post(base + "/send").text
 
-    guest = new_client()  # сотрудник без входа, только ссылка
-    link = "/t/" + re.search(r'/t/([\w-]+)"', report.text)[1]
-    assert "Просрочено на 5 дней".lower() in guest.get(link).text
-    assert "Закрыта" not in guest.post(link, files={"photo": ("x.jpg", b"not a photo", "image/jpeg")}).text
-    assert "Закрыта" in guest.post(link, files=picture).text
+    assert "Осталось исправить: 2 из 2" in staff.get("/my").text
+    assert "Замечаний: 2" in staff.get("/my/audits/1").text
+    assert "просрочено на 5 дней" in staff.get("/my/tasks/1").text
+    assert "не похоже на фото" in staff.post("/my/tasks/1", files={"photo": ("x.jpg", b"not a photo", "image/jpeg")}).text
+    assert staff.post("/my/tasks/1", files=picture).url.path == "/my/tasks/2"
+    done = staff.post("/my/tasks/2", files=picture).text
+    assert "ждём подтверждения" in done and ">Было</small>65" in done and ">Будет</small>100" in done
 
-    task = one("SELECT * FROM tasks WHERE token=?", link[3:])
-    client.post(f"/app/tasks/{task['id']}/reopen", data={"comment": "не видно полку"})
-    assert "не видно полку" in guest.get(link).text
-    assert one("SELECT status FROM tasks WHERE id=?", task["id"])[0] == "open"
-    assert "Закрыта" in guest.post(link, files=picture).text
-    kinds = {r for r in ("signup", "first_template", "first_audit", "first_task", "first_closed_task")
-             if one("SELECT 1 FROM events WHERE type=?", r)}
-    assert len(kinds) == 5
+    assert "Исправлено, подтвердите" in client.get("/app").text
+    assert client.get("/app/audits/1/review").url.path == "/app/tasks/1"
+    assert client.post("/app/tasks/1/reopen", data={"comment": "не видно полку"}).url.path == "/app/tasks/2"
+    assert "не видно полку" in staff.get("/my/audits/1").text and "Вернули на доработку: 1" in staff.get("/my").text
+    client.post("/app/tasks/2/accept")
+    staff.post("/my/tasks/1", files=picture)
+    end = client.post("/app/tasks/1/accept").text
+    assert "Всё исправлено" in end and ">Стало</small>100" in end
+    assert "Всё принято" in staff.get("/my/audits/1").text
+    report = new_client().get("/r/" + one("SELECT report_token FROM audits")[0]).text
+    assert "65 из 100" in report and "С принятыми исправлениями: 100" in report
+    assert one("SELECT COUNT(*) FROM events WHERE type IN ('signup','first_template','first_audit','first_task','first_closed_task')")[0] == 5
 
 
 def test_fresh_products_give_full_score(new_client, picture):
     client = new_client()
     register(client)
     base = pass_audit(client, picture, date.today() + timedelta(days=30))
-    assert "100 из 100" in client.post(base + "/finish").text
+    assert "Замечаний нет" in client.post(base + "/finish").text
+    assert one("SELECT score FROM audits")[0] == 100
     assert one("SELECT COUNT(*) FROM tasks")[0] == 0
 
 
@@ -98,7 +112,7 @@ def test_strangers_see_nothing(new_client, picture):
     assert stranger.post("/app/audits/1/2/photo", files=picture).status_code == 404
     token = one("SELECT report_token FROM audits")[0]
     assert stranger.get("/r/" + token).status_code == 404  # проверка не завершена
-    assert stranger.get("/r/nope").status_code == stranger.get("/t/nope").status_code == 404
+    assert stranger.get("/r/nope").status_code == 404
     assert new_client().get("/app").url.path == "/login"
 
 
@@ -116,3 +130,57 @@ def test_every_demo_guest_gets_a_copy(new_client):
 
 def test_health(new_client):
     assert new_client().get("/health").json() == {"status": "ok"}
+
+
+def test_checker_changes_who_and_when(new_client):
+    client, other = new_client(), new_client()
+    register(client)
+    register(other, "b@example.com")
+    client.post("/app/people", data={"name": "Олег", "email": "o@example.com", "password": "12345678"})
+    oleg, alien = (one("SELECT id FROM users WHERE email=?", e)[0] for e in ("o@example.com", "m-b@example.com"))
+    client.post("/app/audits", data={"point_id": 1, "template_id": 1})
+    for data, why in (({"assignee": oleg, "due_at": "2020-01-01T10:00"}, "срок уже прошёл"), ({"assignee": alien}, "Такого сотрудника нет")):
+        page = client.post("/app/audits/1/1", data={"answer": "no", **data})
+        assert why in page.text and one("SELECT answer FROM audit_items WHERE audit_id=1 AND pos=1")[0] is None
+    client.post("/app/audits/1/1", data={"answer": "no", "assignee": oleg, "due_at": "2099-05-04T10:30"})
+    for pos in range(2, 12):
+        client.post(f"/app/audits/1/{pos}", data={"answer": "na"})
+    client.post("/app/audits/1/finish")
+    assert tuple(one("SELECT user_id, due_at FROM tasks")) == (oleg, "2099-05-04T10:30")
+
+
+def test_task_without_a_person_is_not_sent(new_client):
+    client = new_client()
+    register(client)
+    client.post("/app/points", data={"name": "Новая"})
+    client.post("/app/audits", data={"point_id": 2, "template_id": 1})
+    client.post("/app/audits/1/1", data={"answer": "no"})
+    for pos in range(2, 12):
+        client.post(f"/app/audits/1/{pos}", data={"answer": "na"})
+    client.post("/app/audits/1/finish")
+    assert "Выберите, кто исправит" in client.post("/app/audits/1/send").text
+    client.post("/app/tasks/1/assign", data={"user_id": one("SELECT id FROM users WHERE role='staff'")[0]})
+    assert "Проверка закончена" in client.post("/app/audits/1/send").text
+
+
+def test_roles_do_not_mix(new_client, picture):
+    """У каждой роли свой вход: чужие страницы, задачи и учётки закрыты."""
+    client, stranger = new_client(), new_client()
+    client.post("/demo")
+    task = one("SELECT * FROM task_list WHERE status='open' AND responsible='Олег'")
+    oleg, marina = (one("SELECT id FROM users WHERE name=?", n)[0] for n in ("Олег", "Марина"))
+    assert "снять фото" not in client.get(f"/app/tasks/{task['id']}").text
+    assert client.get("/my").url.path == "/app"
+    assert "пока нечего" in client.post(f"/app/tasks/{task['id']}/accept").text
+
+    assert client.post(f"/demo/as/{oleg}").url.path == "/my"
+    assert "снять фото" in client.get(f"/my/tasks/{task['id']}").text
+    assert client.get("/app").url.path == client.post(f"/app/tasks/{task['id']}/accept").url.path == "/my"
+    client.post(f"/demo/as/{marina}")
+    assert client.get(f"/my/tasks/{task['id']}").status_code == 404
+    assert client.post(f"/my/tasks/{task['id']}", files=picture).status_code == 404
+
+    register(stranger, "c@example.com")
+    assert stranger.post(f"/demo/as/{oleg}").status_code == 404
+    assert "не подходят" in new_client().post("/login", data={"email": one("SELECT email FROM users WHERE id=?", oleg)[0], "password": "x"}).text
+    assert one("SELECT status FROM tasks WHERE id=?", task["id"])[0] == "open"

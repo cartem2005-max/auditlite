@@ -20,6 +20,19 @@
     if (b > a && a > 5 && b < 6) return 'deck';
     return b > a ? 'forward' : 'back';
   };
+  // Пока экраны едут, браузер отдаёт нажатия не кнопке, а всей странице. Обрываем движение и жмём то, что под пальцем.
+  let moving = null, tapped = null;
+  const watch = t => { moving = t; t.finished.finally(() => { if (moving === t) moving = null; }); };
+  addEventListener('pointerdown', e => {
+    tapped = moving ? { x: e.clientX, y: e.clientY } : null;
+    if (moving) { moving.ready.catch(() => {}); moving.skipTransition(); }
+  }, true);
+  addEventListener('pointerup', e => {
+    if (!tapped || e.target !== document.documentElement) return;
+    const { x, y } = tapped;
+    tapped = null;
+    if (Math.hypot(e.clientX - x, e.clientY - y) < 12) document.elementFromPoint(x, y)?.closest('a,button,label,summary,input,textarea')?.click();
+  }, true);
   let opened;
   addEventListener('click', e => { opened = e.target.closest('.door'); });
   addEventListener('pageswap', e => {
@@ -41,11 +54,17 @@
       return e.viewTransition.skipTransition();
     }
     e.viewTransition.types.add(type);
+    watch(e.viewTransition);
     if (type !== 'door') return;
     const main = document.querySelector('main');
     main.style.viewTransitionName = 'screen';
     e.viewTransition.finished.finally(() => { main.style.viewTransitionName = ''; });
   });
+  // Браузер без переходов между страницами: новый экран хотя бы мягко въезжает с нужной стороны
+  if (!('onpagereveal' in window) && document.referrer.startsWith(location.origin)) {
+    const type = kind(new URL(document.referrer), new URL(location.href));
+    if (type === 'forward' || type === 'back' || type === 'door') document.documentElement.classList.add('ease-in', type);
+  }
 }
 addEventListener('DOMContentLoaded', () => {
   // Балл набегает вместе с полосой

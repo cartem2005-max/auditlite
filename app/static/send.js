@@ -23,6 +23,9 @@ document.querySelectorAll('[data-invite]').forEach(b => b.addEventListener('clic
     b.textContent = 'Скопировано';
   } catch (error) { if (error.name !== 'AbortError') b.textContent = 'Не вышло, перепишите логин'; }
 }));
+// Нажатую ссылку видно сразу, пока едет ответ: иначе кажется, что не нажалось.
+document.addEventListener('click', e => { if (!e.defaultPrevented && !e.metaKey && !e.ctrlKey) e.target.closest?.('a[href]')?.classList.add('going'); });
+addEventListener('pageshow', () => document.querySelectorAll('.going').forEach(a => a.classList.remove('going')));
 addEventListener('pageshow', () => document.querySelectorAll('form[data-sent]').forEach(f => { delete f.dataset.sent; f.querySelectorAll('.busy').forEach(b => b.classList.remove('busy')); }));
 // Быстрый выбор срока: кнопка подсвечена, пока в поле стоит её дата.
 {
@@ -31,7 +34,8 @@ addEventListener('pageshow', () => document.querySelectorAll('form[data-sent]').
   quick.forEach(b => b.addEventListener('click', () => { due.value = b.dataset.due; mark(); }));
   if (due) {
     due.addEventListener('input', mark); mark();
-    due.addEventListener('click', () => { try { due.showPicker(); } catch { /* старый браузер: дата набирается руками */ } });
+    // телефон открывает календарь сам, второе открытие ему только мешает
+    if (matchMedia('(pointer:fine)').matches) due.addEventListener('click', () => { try { due.showPicker(); } catch { /* старый браузер: дата набирается руками */ } });
   }
 }
 // Фото уже на месте: чтение даты начинается само.

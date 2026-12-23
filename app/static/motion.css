@@ -26,6 +26,8 @@ html:active-view-transition-type(back)::view-transition-new(root){--way:-1;anima
 @keyframes fade-out{to{opacity:0}}@keyframes fade-in{from{opacity:0}}
 html:active-view-transition-type(door)::view-transition-new(root){opacity:0}
 
+html.ease-in main{animation:come .38s var(--ease) both}html.ease-in.back main{--way:-1}
+
 /* нажатие: быстро вниз, пружиной обратно */
 .btn,.door,.quick button,.acc button,.new,.push,.job{transition:transform .5s var(--spring),opacity .2s,background .25s,color .25s}
 .btn:active,.quick button:active,.acc button:active,.new:active,.push:active,.job:active{transform:scale(.955);transition-duration:.09s,.2s,.25s,.25s}
@@ -35,6 +37,8 @@ html:active-view-transition-type(door)::view-transition-new(root){opacity:0}
 .btn[data-answer=no]:active svg.i,.back:active svg.i{transform:translateX(-6px)}
 a.row{transition:transform .45s var(--spring)}a.row:active{transform:translateX(6px)}
 @media(hover:hover){a.row:hover{transform:translateX(4px)}.btn[data-answer=yes]:hover svg.i,.new:hover svg.i,.door:hover>i svg{transform:translateX(4px)}.btn[data-answer=no]:hover svg.i,.back:hover svg.i{transform:translateX(-4px)}}
+a,button,label,summary,input{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.going{opacity:.5}a.row.going{transform:translateX(6px)}
 input,textarea{transition:background .25s,box-shadow .25s}
 
 /* карточка: дальше порога пружинит обратно, под ней уже поднимается следующая */

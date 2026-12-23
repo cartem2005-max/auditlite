@@ -11,6 +11,7 @@ from app import config, main
 def new_client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")  # тесты никогда не ходят в сеть
+    monkeypatch.setattr(config, "READY_PASSWORD", "")
     opened = []
 
     def make():

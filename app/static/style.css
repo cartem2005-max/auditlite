@@ -63,18 +63,19 @@ dialog::backdrop{background:#0b0b0c73;animation:dim .3s}@keyframes dim{from{opac
 .bar{height:4px;border-radius:4px;background:var(--line);margin:18px 0 22px;overflow:hidden}.bar b{display:block;height:100%;background:var(--ink);border-radius:4px;animation:fill 1.3s var(--ease) both}@keyframes fill{from{width:0}}
 .ph{display:block;width:100%;max-height:56dvh;object-fit:cover;border-radius:20px;margin-top:12px;background:var(--soft)}
 
-/* первый экран */
-.show{position:relative;flex:1;min-height:250px;margin:4px 0 26px;overflow:hidden}
-.mini{position:absolute;left:50%;top:50%;width:190px;height:236px;margin:-118px 0 0 -95px;border-radius:24px;background:#fff;box-shadow:0 0 0 1px var(--line),0 18px 40px -18px #0003;overflow:hidden;font-weight:600;line-height:1.2;letter-spacing:-.015em}
-.mini div{height:140px;background:var(--soft)}.mini img{width:100%;height:100%;object-fit:contain}.mini p{padding:14px 16px}.mini.b{transform:scale(.92) translateY(18px)}
-.mini i{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-size:40px;color:#fff;opacity:0}.mini .y{background:var(--ink)}.mini .n{background:var(--acc)}
-.mini.a{animation:teach 6s var(--ease) infinite}.mini.a .y{animation:ty 6s infinite}.mini.a .n{animation:tn 6s infinite}
-@keyframes teach{0%,14%{transform:none}30%,38%{transform:translateX(70px) rotate(9deg)}48%,62%{transform:none}78%,86%{transform:translateX(-70px) rotate(-9deg)}96%,100%{transform:none}}
-@keyframes ty{0%,14%{opacity:0}28%,40%{opacity:1}48%,100%{opacity:0}}@keyframes tn{0%,62%{opacity:0}76%,88%{opacity:1}96%,100%{opacity:0}}
-.side{position:absolute;top:50%;margin-top:-11px;font-weight:600;font-size:15px;color:var(--mut)}.side.l{left:0}.side.r{right:0}
+/* первый экран: две двери, проверяющий на светлом, сотрудник на чёрном */
+.land{display:flex;flex-direction:column;flex:1}.land h1{margin:22px 0 18px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:19px;letter-spacing:-.03em}.brand svg{width:26px;height:26px}.brand a{margin-left:auto;padding:10px 0 10px 16px;font-size:16px;font-weight:500;letter-spacing:0;text-decoration:none}
+.door{position:relative;flex:1;min-height:188px;max-height:320px;overflow:hidden;padding:22px;border-radius:28px;background:var(--soft);text-decoration:none;transition:transform .35s var(--ease);-webkit-tap-highlight-color:transparent}.door:active{transform:scale(.98)}
+.door+.door{margin-top:12px}.door b{display:block;font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.025em}.door small{width:52%;max-width:170px;margin-top:8px;font-size:16px;line-height:1.38}.door small span{white-space:nowrap}
+.door>i{position:absolute;left:22px;bottom:22px;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--ink);color:#fff}
+.peek{position:absolute;right:22px;bottom:-12px;width:138px;height:208px;overflow:hidden;border-radius:22px;background:#fff;color:var(--ink);box-shadow:0 0 0 1px #e4e4e8,0 20px 40px -20px #0006;font-size:14px;font-weight:600;letter-spacing:-.01em;text-align:center;transform:rotate(6deg);transition:transform .6s var(--ease)}.peek svg{display:block;width:100%;margin-bottom:9px}
+.fix{background:var(--ink);color:#fff;--mut:#a1a1aa}.fix>i{background:#fff;color:#0b0b0c}
+.fix .peek{bottom:-14px;width:148px;height:176px;padding:16px;box-shadow:none;font-size:17px;line-height:1.2;text-align:left;transform:rotate(-5deg)}.peek em{display:block;margin-bottom:6px;color:var(--acct);font-size:13px;font-style:normal;font-weight:500;letter-spacing:0}.peek u{display:grid;place-items:center;height:48px;margin-top:16px;border-radius:14px;background:#0b0b0c;color:#fff}.peek .i{width:24px;height:24px;margin:0;stroke-width:3}
+@media(hover:hover){.door:hover .peek{transform:translateY(-8px) rotate(3deg)}.fix:hover .peek{transform:translateY(-8px) rotate(-2deg)}}
+@media(max-height:740px){.land h1{margin:12px 0 14px;font-size:29px}.door{min-height:172px;padding:18px 20px}.door>i{left:20px;bottom:18px;width:44px;height:44px}.peek{right:16px;zoom:.72}.door small{width:56%}}
 @media print{body,main{background:#fff;box-shadow:none}.btn,.steps,.back{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,::backdrop{animation:none!important;transition-duration:.01s!important}@view-transition{navigation:none}}
-.land{display:flex;flex-direction:column;flex:1}.brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:19px;letter-spacing:-.03em}.brand svg{width:26px;height:26px}
 
 /* роль видно сразу: проверяющий на белом, сотрудник на чёрном */
 .role{display:flex;justify-content:space-between;align-items:center;min-height:32px;margin-bottom:10px;font-size:15px}.role b{font-weight:600}.role span{color:var(--mut)}
@@ -92,8 +93,7 @@ dialog::backdrop{background:#0b0b0c73;animation:dim .3s}@keyframes dim{from{opac
 /* учётка: кто сейчас в приложении */
 select{appearance:none;cursor:pointer}.who select{text-align-last:right;padding-right:26px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6b73' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E") right center/20px no-repeat}
 .acc{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;margin-bottom:22px;padding:0;border:0;background:none;text-align:left}.acc>i{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--ink);color:#fff;font-style:normal;font-weight:600;flex:none}.acc>span{flex:1}.acc b{display:block;font-weight:600;line-height:1.2}.acc>button,.acc>form>button{min-height:44px;padding:0 18px;border:0;border-radius:22px;background:var(--soft);font-weight:500;font-size:15px;cursor:pointer}
-dialog .acc{min-height:66px;margin:0}button.acc{cursor:pointer}
-.dark>.acc>i{background:#fff;color:#0b0b0c}.dark>.acc button{background:#1f1f22}.dark dialog{color:#0b0b0c;--mut:#6b6b73;--line:#e9e9ec}
+.dark>.acc>i{background:#fff;color:#0b0b0c}.dark>.acc button{background:#1f1f22}.dark input{background:#1f1f22}
 .job{display:grid;grid-template-columns:1fr auto;gap:2px 16px;margin-top:18px;padding:20px 22px;border-radius:26px;background:#fff;color:#0b0b0c;text-decoration:none;--mut:#55555c;--acct:#cf3606;animation:rise2 .7s var(--ease) both}.job b{font-size:21px;font-weight:600;letter-spacing:-.02em}.job .s{grid-column:2;grid-row:1/4;align-self:center;font-size:48px;line-height:1}.job .s small{font-size:13px;letter-spacing:0;text-align:right}
 @keyframes rise2{from{transform:translateY(24px);opacity:0}}
 main:not(.dark) .was span{background:var(--soft)}main:not(.dark) .was span+span{background:var(--ink);color:#fff}main:not(.dark) .was span+span small{color:#c9c9cf}

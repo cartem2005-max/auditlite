@@ -166,7 +166,7 @@ def add_expiry(con, item: sqlite3.Row, tz: str, product: str, label: Label, sour
 
 
 def ai_allowed(con, company_id: int) -> bool:
-    """Счётчик отдельно от фото и сетей: удаление демо не возвращает потраченное."""
+    """Счётчик отдельно от фото и сетей: удаление сети не возвращает потраченное."""
     day = utcnow()[:10]
     total, own = con.execute("SELECT COALESCE(SUM(reads),0), COALESCE(SUM(CASE WHEN company_id=? THEN reads END),0) "
                              "FROM ai_spent WHERE day=?", (company_id, day)).fetchone()

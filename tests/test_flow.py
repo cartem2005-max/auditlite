@@ -1,7 +1,7 @@
 """Сквозной сценарий через настоящие страницы, как в браузере."""
 from datetime import date, timedelta
 
-from app import db
+from app import bakery, config, db
 
 
 def register(client, email="a@example.com"):
@@ -11,6 +11,11 @@ def register(client, email="a@example.com"):
     marina = one("SELECT id FROM users WHERE email=?", "m-" + email)[0]
     client.post("/app/points", data={"name": "Лесная", "user_id": marina})
     client.post("/app/templates/bakery")
+
+
+def enter(client, email, password="test-password"):
+    client.post("/logout")
+    return client.post("/login", data={"email": email, "password": password})
 
 
 def one(sql, *args):
@@ -116,16 +121,30 @@ def test_strangers_see_nothing(new_client, picture):
     assert new_client().get("/app").url.path == "/login"
 
 
-def test_every_demo_guest_gets_a_copy(new_client):
-    first, second = new_client(), new_client()
-    page = first.post("/demo")
-    assert page.text.index("Пекарня на Лесной") < page.text.index("Южный рынок")
-    assert "Просрочено задач: 1" in page.text
-    second.post("/demo")
-    first.post("/app/points", data={"name": "Только у первого"})
-    assert "Только у первого" not in second.get("/app").text
+def test_ready_network_has_two_accounts(new_client, monkeypatch):
+    """Заполненная сеть появляется один раз, в ней проверяющий и сотрудник с обычным входом."""
+    monkeypatch.setattr(config, "READY_PASSWORD", "test-password")
+    client, staff = new_client(), new_client()
+    assert one("SELECT COUNT(*) FROM users")[0] == 2 and one("SELECT COUNT(*) FROM companies")[0] == 1
+    page = enter(client, bakery.READY_CHECKER)
+    assert page.url.path == "/app" and page.text.index("Пекарня на Лесной") < page.text.index("Южный рынок")
+    assert "Просрочено задач: 1" in page.text and client.get("/login?as=staff").url.path == "/app"
+    assert enter(staff, bakery.READY_STAFF).url.path == "/my"
     report = one("SELECT report_token FROM audits WHERE score=65")
-    assert "Просрочено на 1 день".lower() in first.get("/r/" + report[0]).text
+    assert "просрочено на 1 день" in client.get("/r/" + report[0]).text.lower()
+
+
+def test_no_ready_network_without_password(new_client):
+    new_client()
+    assert one("SELECT COUNT(*) FROM companies")[0] == 0
+
+
+def test_first_screen_leads_to_both_entrances(new_client):
+    client = new_client()
+    page = client.get("/").text
+    assert 'href="/login?as=checker"' in page and 'href="/login?as=staff"' in page and "емо" not in page
+    assert "Вход для проверяющего" in client.get("/login?as=checker").text
+    assert "Вход для сотрудника" in client.post("/login?as=staff", data={"email": "x@example.com", "password": "x"}).text
 
 
 def test_health(new_client):
@@ -163,24 +182,25 @@ def test_task_without_a_person_is_not_sent(new_client):
     assert "Проверка закончена" in client.post("/app/audits/1/send").text
 
 
-def test_roles_do_not_mix(new_client, picture):
+def test_roles_do_not_mix(new_client, picture, monkeypatch):
     """У каждой роли свой вход: чужие страницы, задачи и учётки закрыты."""
+    monkeypatch.setattr(config, "READY_PASSWORD", "test-password")
     client, stranger = new_client(), new_client()
-    client.post("/demo")
-    task = one("SELECT * FROM task_list WHERE status='open' AND responsible='Олег'")
-    oleg, marina = (one("SELECT id FROM users WHERE name=?", n)[0] for n in ("Олег", "Марина"))
+    enter(client, bakery.READY_CHECKER)
+    client.post("/app/people", data={"name": "Олег", "email": "oleg@example.com", "password": "test-password"})
+    task = one("SELECT * FROM task_list WHERE status='open'")
     assert "снять фото" not in client.get(f"/app/tasks/{task['id']}").text
     assert client.get("/my").url.path == "/app"
     assert "пока нечего" in client.post(f"/app/tasks/{task['id']}/accept").text
 
-    assert client.post(f"/demo/as/{oleg}").url.path == "/my"
+    assert enter(client, bakery.READY_STAFF).url.path == "/my"
     assert "снять фото" in client.get(f"/my/tasks/{task['id']}").text
     assert client.get("/app").url.path == client.post(f"/app/tasks/{task['id']}/accept").url.path == "/my"
-    client.post(f"/demo/as/{marina}")
+    enter(client, "oleg@example.com")
     assert client.get(f"/my/tasks/{task['id']}").status_code == 404
     assert client.post(f"/my/tasks/{task['id']}", files=picture).status_code == 404
 
     register(stranger, "c@example.com")
-    assert stranger.post(f"/demo/as/{oleg}").status_code == 404
-    assert "не подходят" in new_client().post("/login", data={"email": one("SELECT email FROM users WHERE id=?", oleg)[0], "password": "x"}).text
+    assert stranger.get(f"/app/tasks/{task['id']}").status_code == 404
+    assert "не подходят" in enter(new_client(), bakery.READY_STAFF, "x").text
     assert one("SELECT status FROM tasks WHERE id=?", task["id"])[0] == "open"

@@ -9,5 +9,5 @@
 {% if before %}<div class="shot"><img class="ph" src="{{ url('/photo/' + before[0].filename) }}" alt="Фото до"><span>Было</span></div>{% endif %}
 <div class="grow"></div>
 <form class="auto" method="post" enctype="multipart/form-data"><label class="btn wh" style="margin-top:22px">{{ ui.icon("camera") }}<span data-wait="Отправляю">Исправлено, снять фото</span><input type="file" name="photo" accept="image/*" capture="environment"></label></form>
-{% if me.is_demo %}<form method="post"><button class="lnk" name="example" value="1">Взять пример фото</button></form>{% else %}<p class="lnk">Фото увидит проверяющий</p>{% endif %}
+<p class="lnk">Фото увидит проверяющий</p>
 {% endblock %}

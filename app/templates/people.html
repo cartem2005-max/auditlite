@@ -4,7 +4,7 @@
 {% block main %}
 <h1>Сотрудники</h1>
 <p class="mut">Каждый входит под своей почтой и видит только свои замечания</p>
-<ul class="rows">{% for u in people %}<li class="row"><span><b>{{ u.name }}</b><small>{{ "учётка для демо" if company.is_demo and not u.password_hash else u.email }}</small></span></li>{% else %}<li class="row mut">Пока никого</li>{% endfor %}</ul>
+<ul class="rows">{% for u in people %}<li class="row"><span><b>{{ u.name }}</b><small>{{ u.email }}</small></span></li>{% else %}<li class="row mut">Пока никого</li>{% endfor %}</ul>
 <h2>Добавить сотрудника</h2>
 <form method="post">
 <label>Имя<input name="name" required maxlength="80" autocomplete="off"></label>

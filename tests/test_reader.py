@@ -3,9 +3,8 @@ from datetime import date, timedelta
 
 import pytest
 
-from app import bakery, config, main, reader
+from app import config, reader
 from app.expiry import Label, with_year
-from app.pictures import picture as picture_name
 from test_flow import one, register
 
 EMPTY = dict(product=None, use_by_date=None, use_by_time=None, made_date=None, made_time=None,
@@ -75,24 +74,6 @@ def test_daily_limit_stops_calls(at_expiry, monkeypatch):
     monkeypatch.setattr(config, "AI_COMPANY_LIMIT", 1)
     shoot(reader.Result("failed"))
     assert "На сегодня чтения закончились" in shoot(reader.Result("failed")) and len(calls) == 1
-
-
-def test_example_photo_only_in_demo(new_client):
-    guest, owner = new_client(), new_client()
-    guest.post("/demo")
-    audit = guest.post("/app/audits", data={"point_id": 1, "template_id": 1}).url.path.rsplit("/", 1)[0]
-    assert "какая дата" in guest.post(audit + "/4/photo", data={"example": "1"}).text.lower()
-    assert guest.post(audit + "/4/photo/1/delete").status_code == 200 and one("SELECT COUNT(*) FROM photos")[0] == 0
-    register(owner)
-    own = owner.post("/app/audits", data={"point_id": 6, "template_id": 2}).url.path.rsplit("/", 1)[0]
-    assert owner.post(own + "/4/photo", data={"example": "1"}).status_code == 404
-
-
-def test_every_demo_question_has_both_examples():
-    folder = main.HERE / "static" / "samples"
-    for question in (row["question"] for row in bakery.CHECKLIST):
-        name = picture_name(question, "plain")
-        assert (folder / f"{name}.jpg").exists() and (folder / f"{name}-done.jpg").exists(), question
 
 
 @pytest.mark.parametrize("printed, today, full", [("12-23", date(2026, 12, 23), "2026-12-23"), ("01-01", date(2026, 12, 31), "2027-01-01"),

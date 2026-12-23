@@ -21,7 +21,6 @@
 #intro .cam svg { left: 50%; top: 9px; width: 42px; margin-left: -21px }
 #intro .veil { position: absolute; inset: 0; background: #fff; opacity: 0; animation: intro-veil 2.6s linear 1 both }
 #intro .press { transform-box: fill-box; transform-origin: center; animation: intro-press 2.6s linear 1 both }
-.playing .mini.a, .playing .mini.a i { animation-play-state: paused }
 .playing .land { position: absolute; z-index: 10; inset: 0; overflow: hidden; padding: inherit; background: #fff; animation: intro-land 2.6s linear 1 both }
 @keyframes intro-phone {
   0% { transform: translate(-70px, 760px) rotate(-14deg) }

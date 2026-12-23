@@ -27,7 +27,6 @@
 <p class="mut" style="margin-top:12px">{{ point.name }}{% if audit.score is not none %}, {{ audit.score }} из 100{% endif %}. {% if tasks %}Замечания отправлены: {{ workers.values()|join(", ") }}. Когда их исправят, вы увидите это на главном экране.{% else %}Замечаний нет.{% endif %}</p>
 {% if tasks %}{{ list() }}{% endif %}
 <div class="grow"></div>
-{% if accounts and workers %}{% for id, name in workers.items() %}{% if loop.first %}{{ ui.become(id, name, "staff") }}{% endif %}{% endfor %}<a class="lnk" href="{{ url('/app') }}">Остаться проверяющим</a>
-{% else %}<a class="btn" style="margin-top:20px" href="{{ url('/app') }}">Готово</a><a class="lnk" href="{{ url('/r/' + audit.report_token) }}">Открыть отчёт</a>{% endif %}
+<a class="btn" style="margin-top:20px" href="{{ url('/app') }}">Готово</a><a class="lnk" href="{{ url('/r/' + audit.report_token) }}">Открыть отчёт</a>
 {% endif %}
 {% endblock %}

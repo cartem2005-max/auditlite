@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -38,6 +38,7 @@ view.env.filters.update(day=short_date, moment=short_time)
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init()
+    bakery.ready_network()
     yield
 
 
@@ -48,6 +49,9 @@ Db = Annotated[sqlite3.Connection, Depends(db.get_db, scope="function")]
 
 
 HOME = {service.CHECKER: "/app", service.STAFF: "/my"}
+
+
+Role = Annotated[str, Query(alias="as")]  # с какой половины первого экрана пришли, только для вида страницы
 
 
 class GoTo(Exception):
@@ -105,24 +109,12 @@ def own(con: sqlite3.Connection, table: str, row_id: int, company_id: int) -> sq
     return row
 
 
-def demo_users(con: sqlite3.Connection, who: sqlite3.Row) -> list[sqlite3.Row]:
-    """Учётки, между которыми можно прыгать кнопкой. Только в демо, в обычной сети список пуст."""
-    return con.execute("SELECT * FROM users WHERE company_id=? ORDER BY id", (who["id"],)).fetchall() if who["is_demo"] else []
-
-
 def own_item(con: sqlite3.Connection, audit_id: int, pos: int, company_id: int) -> tuple[sqlite3.Row, sqlite3.Row]:
     audit = own(con, "audits", audit_id, company_id)
     item = con.execute("SELECT * FROM audit_items WHERE audit_id=? AND pos=?", (audit_id, pos)).fetchone()
     if not item:
         raise HTTPException(404)
     return audit, item
-
-
-def sample(who: sqlite3.Row, question: str, kind: str = "plain", done: str = "") -> bytes:
-    """Рисованный снимок для демо: проверяющему с компьютера нечего фотографировать."""
-    if not who["is_demo"]:
-        raise HTTPException(404)
-    return (HERE / "static" / "samples" / f"{picture(question, kind)}{done}.jpg").read_bytes()
 
 
 def read_upload(photo: UploadFile | None) -> bytes:
@@ -163,31 +155,16 @@ def signup(request: Request, con: Db, company: Annotated[str, Form()], name: Ann
 
 
 @web.get("/login")
-def login_form(request: Request):
-    return page(request, "auth.html", mode="login")
+def login_form(request: Request, con: Db, role: Role = ""):
+    who = security.session_account(con, request.cookies.get(COOKIE))
+    return go(HOME[who["role"]]) if who else page(request, "auth.html", mode="login", role=role)
 
 
 @web.post("/login")
-def login(request: Request, con: Db, email: Annotated[str, Form()], password: Annotated[str, Form()]):
+def login(request: Request, con: Db, email: Annotated[str, Form()], password: Annotated[str, Form()], role: Role = ""):
     user = con.execute("SELECT * FROM users WHERE email=?", (email.strip().lower(),)).fetchone()
     if not user or not security.check_password(password, user["password_hash"]):
-        return page(request, "auth.html", 400, mode="login", error="Почта или пароль не подходят", email=email)
-    return signed_in(con, user["id"], user["role"])
-
-
-@web.post("/demo")
-def demo(con: Db):
-    bakery.forget_old_demos(con)
-    return signed_in(con, bakery.demo_company(con), service.CHECKER)
-
-
-@web.post("/demo/as/{user_id}")
-def demo_switch(request: Request, con: Db, who: Account, user_id: int):
-    """Смена учётки одной кнопкой, без пароля. Работает только внутри своей демо-сети."""
-    if not who["is_demo"]:
-        raise HTTPException(404)
-    user = own(con, "users", user_id, who["id"])
-    security.close_session(con, request.cookies.get(COOKIE))
+        return page(request, "auth.html", 400, mode="login", role=role, error="Почта или пароль не подходят", email=email)
     return signed_in(con, user["id"], user["role"])
 
 
@@ -211,8 +188,7 @@ def dashboard(request: Request, con: Db, company: Company, error: str = ""):
     points, work = service.summary(con, company["id"]), service.in_work(con, company["id"])
     return page(request, "dashboard.html", company=company, points=points, following=service.oldest(points),
                 unsent=[a for a in work if not a["sent_at"]], review=[a for a in work if a["review"]],
-                templates=templates, unfinished=unfinished, people=service.staff(con, company["id"]),
-                accounts=demo_users(con, company), error=error)
+                templates=templates, unfinished=unfinished, people=service.staff(con, company["id"]), error=error)
 
 
 @web.post("/app/points")
@@ -306,7 +282,7 @@ def result(request: Request, con: Db, company: Company, audit_id: int, error: st
              con.execute("SELECT * FROM task_list WHERE audit_id=? ORDER BY due_at, id", (audit_id,))]
     return page(request, "result.html", company=company, audit=audit, point=point, tasks=tasks, error=error,
                 workers={t["user_id"]: t["responsible"] for t in tasks if t["user_id"]},
-                accounts=demo_users(con, company), now_score=service.score_with_fixes(con, audit_id, accepted_only=True))
+                now_score=service.score_with_fixes(con, audit_id, accepted_only=True))
 
 
 @web.post("/app/audits/{audit_id}/send")
@@ -368,15 +344,13 @@ def answer(con: Db, company: Company, audit_id: int, pos: int, answer: Annotated
 
 
 @web.post("/app/audits/{audit_id}/{pos}/photo")
-def add_photo(con: Db, company: Company, audit_id: int, pos: int, photo: Annotated[UploadFile | None, File()] = None,
-              example: Annotated[str, Form()] = ""):
+def add_photo(con: Db, company: Company, audit_id: int, pos: int, photo: Annotated[UploadFile | None, File()] = None):
     audit, item = own_item(con, audit_id, pos, company["id"])
     here = f"/app/audits/{audit_id}/{pos}"
     if audit["finished_at"]:
         return go(here)
     try:
-        data = sample(company, item["question"], item["kind"]) if example else read_upload(photo)
-        photos.save(con, company["id"], data, audit_item_id=item["id"])
+        photos.save(con, company["id"], read_upload(photo), audit_item_id=item["id"])
     except photos.PhotoError as error:
         return refuse(con, here, error)
     return go(here)
@@ -518,8 +492,7 @@ def my_task(con: sqlite3.Connection, me: sqlite3.Row, task_id: int) -> sqlite3.R
 
 @web.get("/my")
 def staff_home(request: Request, con: Db, me: Staff):
-    return page(request, "staff_home.html", me=me, audits=service.in_work(con, me["id"], me["user_id"]),
-                accounts=demo_users(con, me))
+    return page(request, "staff_home.html", me=me, audits=service.in_work(con, me["id"], me["user_id"]))
 
 
 @web.get("/my/audits/{audit_id}")
@@ -531,7 +504,7 @@ def staff_audit(request: Request, con: Db, me: Staff, audit_id: int):
     audit = own(con, "audits", audit_id, me["id"])
     point = own(con, "point_list", audit["point_id"], me["id"])
     tasks = [with_overdue(t, point["tz"]) for t in rows]
-    return page(request, "staff.html", me=me, audit=audit, point=point, tasks=tasks, accounts=demo_users(con, me),
+    return page(request, "staff.html", me=me, audit=audit, point=point, tasks=tasks,
                 todo=[t for t in tasks if t["status"] == task_rules.OPEN], now_score=service.score_with_fixes(con, audit_id))
 
 
@@ -548,12 +521,10 @@ def staff_task(request: Request, con: Db, me: Staff, task_id: int, error: str = 
 
 
 @web.post("/my/tasks/{task_id}")
-def staff_fixed(con: Db, me: Staff, task_id: int, photo: Annotated[UploadFile | None, File()] = None,
-                example: Annotated[str, Form()] = ""):
+def staff_fixed(con: Db, me: Staff, task_id: int, photo: Annotated[UploadFile | None, File()] = None):
     task = my_task(con, me, task_id)
     try:
-        question = con.execute("SELECT question FROM audit_items WHERE id=?", (task["audit_item_id"],)).fetchone()[0]
-        photos.save(con, me["id"], sample(me, question, done="-done") if example else read_upload(photo), task_id=task_id)
+        photos.save(con, me["id"], read_upload(photo), task_id=task_id)
         service.submit_task(con, task)
     except (photos.PhotoError, task_rules.TaskError) as error:
         return refuse(con, f"/my/tasks/{task_id}", error)

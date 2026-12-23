@@ -15,7 +15,7 @@ def hash_password(password: str) -> str:
 
 
 def check_password(password: str, stored: str) -> bool:
-    if not stored:  # учётка из демо: в неё входят только кнопкой
+    if not stored:  # без пароля войти нельзя
         return False
     salt, digest = stored.split(":")
     probe = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1).hex()

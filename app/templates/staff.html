@@ -14,7 +14,6 @@
 {% endif %}
 <ul class="rows">{% for t in tasks %}<li>{% if t.status == "open" %}<a class="row" href="{{ url('/my/tasks/%d' % t.id) }}">{% else %}<div class="row">{% endif %}{% if t.overdue %}<i class="dot"></i>{% endif %}<span><b>{{ t.title }}</b><small class="{{ 'hot' if t.overdue or (t.status == 'open' and t.return_comment) else '' }}">{% if t.status == "open" and t.return_comment %}Вернули: {{ t.return_comment }}{% else %}{{ ui.state(t)|capitalize }}{% endif %}</small></span>{% if t.status == "open" %}</a>{% else %}</div>{% endif %}</li>{% endfor %}</ul>
 <div class="grow"></div>
-{% if todo %}<a class="btn wh" style="margin-top:22px" href="{{ url('/my/tasks/%d' % todo[0].id) }}">{{ "Исправить" if todo|length == 1 else "Начать с первого" }}</a>
-{% elif accounts and waiting %}{% for u in accounts if u.role == "checker" %}{{ ui.become(u.id, u.name, u.role, "wh") }}{% endfor %}{% endif %}
+{% if todo %}<a class="btn wh" style="margin-top:22px" href="{{ url('/my/tasks/%d' % todo[0].id) }}">{{ "Исправить" if todo|length == 1 else "Начать с первого" }}</a>{% endif %}
 <a class="lnk" href="{{ url('/my') }}">На главную</a>
 {% endblock %}

@@ -22,7 +22,6 @@
 <div class="veil y" aria-hidden="true">Да</div><div class="veil n" aria-hidden="true">Нет</div>
 </article>
 </div>
-{% macro example(text) %}{% if company.is_demo %}<form method="post" action="{{ here }}/photo"><button class="lnk" name="example" value="1">{{ text }}</button></form>{% endif %}{% endmacro %}
 {% if expiry %}
   {% if scan %}
   <form id="read" method="post" action="{{ here }}/read"><button class="btn sec" style="margin-top:16px">Прочитать дату</button></form>
@@ -38,7 +37,7 @@
   <form method="post" action="{{ here }}/expiry/{{ reads[-1].id }}/delete"><button class="btn sec">Исправить</button></form></div>
   {% else %}
   <form class="auto" method="post" action="{{ here }}/photo" enctype="multipart/form-data"><label class="btn" style="margin-top:16px">{{ ui.icon("camera") }}<span data-wait="Отправляю">Снять дату</span><input type="file" name="photo" accept="image/*" capture="environment"></label></form>
-  <div class="pair">{{ example("Взять пример") }}<form method="post" action="{{ here }}"><button class="lnk" name="answer" value="na">Здесь этого нет</button></form></div>
+  <form method="post" action="{{ here }}"><button class="lnk" name="answer" value="na">Здесь этого нет</button></form>
   {% endif %}
 {% else %}
 <form method="post" action="{{ here }}" id="answer" enctype="multipart/form-data">
@@ -51,7 +50,7 @@
 <button class="btn" type="button" id="create">Создать задачу</button></dialog></form>
 {% if item.need_photo and not photos %}<dialog id="need" aria-labelledby="needh"><h2 id="needh">Нужно фото</h2><p class="mut" style="margin-top:8px">Снимите, как есть. Потом смахните карточку вправо.</p>
 <form class="auto" method="post" action="{{ here }}/photo" enctype="multipart/form-data"><label class="btn">{{ ui.icon("camera") }}<span data-wait="Отправляю">Снять</span><input type="file" name="photo" accept="image/*" capture="environment"></label></form>
-{{ example("Взять пример фото") }}<form method="dialog"><button class="lnk">Не сейчас</button></form></dialog>{% endif %}
+<form method="dialog"><button class="lnk">Не сейчас</button></form></dialog>{% endif %}
 {% endif %}
 {% endblock %}
 {% block script %}{% if not expiry %}<script src="{{ url('/static/audit.js') }}"></script>{% endif %}{% endblock %}

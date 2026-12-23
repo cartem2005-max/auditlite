@@ -1,8 +1,8 @@
-"""Готовый чек-лист пекарни и демо-сеть. Все названия, люди и баллы выдуманы."""
+"""Готовый чек-лист пекарни и заполненная сеть для показа. Все названия, люди и баллы выдуманы."""
 from datetime import datetime, timedelta, timezone
 
 from . import config, service
-from .db import insert, utcnow
+from .db import connect, insert, utcnow
 
 # раздел, вопрос, баллы, фото, критичный, вид, задача
 _ITEMS = [
@@ -20,42 +20,39 @@ _ITEMS = [
 ]
 CHECKLIST = [dict(zip(("section", "question", "points", "need_photo", "critical", "kind", "task_title"), row)) for row in _ITEMS]
 
-# точка, сотрудник, сколько дней назад проверяли, пункты с ответом «Нет» в каждой проверке
+# точка, сколько дней назад проверяли, пункты с ответом «Нет» в каждой проверке
 _POINTS = [
-    ("Пекарня на Лесной", "Марина", (16, 9), (3, 6), (2, 4, 8)),
-    ("Мира, 18", "Олег", (9, 2), (2, 6, 8), (2, 7)),
-    ("Вокзальная", "Света", (9, 2), (2,), (6,)),
-    ("Садовая, 5", "Рустам", (9, 2), (6,), (9,)),
-    ("Южный рынок", "Катя", (9, 2), (8,), ()),
+    ("Пекарня на Лесной", (16, 9), (3, 6), (2, 4, 8)),
+    ("Мира, 18", (9, 2), (2, 6, 8), (2, 7)),
+    ("Вокзальная", (9, 2), (2,), (6,)),
+    ("Садовая, 5", (9, 2), (6,), (9,)),
+    ("Южный рынок", (9, 2), (8,), ()),
 ]
+READY_CHECKER, READY_STAFF = "anna@pekarni.test", "marina@pekarni.test"
 
 
-def demo_company(con) -> int:
-    """Каждому гостю своя копия, гости не портят данные друг другу. Возвращает учётку проверяющего."""
-    company = insert(con, "companies", name="Демо-сеть пекарен", is_demo=1, created_at=utcnow())
-    checker = _demo_user(con, company, "Анна", service.CHECKER)
+def ready_network() -> None:
+    """Заполненная сеть с двумя учётками. Создаётся один раз при запуске, если в настройках есть READY_PASSWORD."""
+    if not config.READY_PASSWORD:
+        return
+    con = connect()
+    try:
+        if not con.execute("SELECT 1 FROM users WHERE email=?", (READY_CHECKER,)).fetchone():
+            _fill(con, config.READY_PASSWORD)
+            con.commit()
+    finally:
+        con.close()
+
+
+def _fill(con, password: str) -> None:
+    company = insert(con, "companies", name="Наши пекарни", is_demo=1, created_at=utcnow())
+    service.add_user(con, company, "Анна", service.CHECKER, READY_CHECKER, password)
+    marina = service.add_user(con, company, "Марина", service.STAFF, READY_STAFF, password)
     template = service.create_template(con, company, "Пекарня, обычная проверка", CHECKLIST)
-    for name, person, ages, *history in _POINTS:
-        point = insert(con, "points", company_id=company, name=name, user_id=_demo_user(con, company, person, service.STAFF))
+    for name, ages, *history in _POINTS:
+        point = insert(con, "points", company_id=company, name=name, user_id=marina)
         for days, failed in zip(ages, history):
             _past_audit(con, company, point, template, days, failed)
-    return checker
-
-
-def _demo_user(con, company: int, name: str, role: str) -> int:
-    """Без пароля: в демо учётку меняют кнопкой, а обычный вход такую не пустит."""
-    return insert(con, "users", company_id=company, name=name, role=role, email=service.token() + "@demo.invalid",
-                  password_hash="", created_at=utcnow())
-
-
-def forget_old_demos(con, days: int = 7) -> None:
-    """Копии гостей не копятся: через неделю демо удаляется вместе с фото."""
-    border = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
-    old = "SELECT id FROM companies WHERE is_demo=1 AND created_at<?"
-    names = [r["filename"] for r in con.execute(f"SELECT filename FROM photos WHERE company_id IN ({old})", (border,))]
-    con.execute(f"DELETE FROM companies WHERE id IN ({old})", (border,))
-    for name in names:
-        (config.DATA_DIR / "photos" / name).unlink(missing_ok=True)
 
 
 def _past_audit(con, company: int, point: int, template: int, days: int, failed: tuple[int, ...]) -> None:

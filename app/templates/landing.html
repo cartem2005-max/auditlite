@@ -1,12 +1,17 @@
 {% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ url('/static/intro.css') }}">{% endblock %}
+{% block cls %}playing{% endblock %}
 {% block main %}
+<div class="land">
+<p class="brand">{{ ui.mark() }}{{ app_name }}</p>
 <div class="show" aria-hidden="true"><span class="side l">Нет</span><span class="side r">Да</span>
 <div class="mini b"><div></div></div>
 <div class="mini a"><div><img src="{{ url('/static/pics/case.svg') }}" alt=""></div><p>Витрина чистая?</p><i class="y">Да</i><i class="n">Нет</i></div></div>
 <h1>Проверьте пекарню, листая карточки</h1>
-<p class="mut" style="margin-bottom:12px">Вправо, если всё в порядке. Влево, если нет, и сотрудник сразу получит задачу. Для сетей на 3–30 точек.</p>
+<p class="mut" style="margin-bottom:12px">Вправо, если всё в порядке. Влево, если нет, и сотрудник сразу получит задачу. Для сетей на <span style="white-space:nowrap">3–30 точек.</span></p>
 <form method="post" action="{{ url('/demo') }}"><button class="btn">Открыть демо</button></form>
 <a class="lnk" href="{{ url('/signup') }}">Завести свою сеть</a>
-<div id="intro" aria-hidden="true"><span class="mark">{{ ui.mark() }}</span><b>{% for w in app_name.split() %}<span style="--w:{{ loop.index0 }}">{% for c in w %}<i style="--n:{{ loop.index0 }}">{{ c }}</i>{% endfor %}</span>{% endfor %}</b><p>Проверка пекарен с телефона</p></div>
+</div>
+{% include "intro.html" %}
 {% endblock %}
 {% block script %}<script src="{{ url('/static/intro.js') }}"></script>{% endblock %}

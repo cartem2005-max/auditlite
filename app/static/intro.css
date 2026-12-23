@@ -1,141 +1,30 @@
-/* Заставка. Телефон ездит по витрине, картинка на его экране едет навстречу с той же плавностью, поэтому стоит на месте.
-   В конце экран телефона и первая страница растут вместе, --s и --ph считает intro.js. */
-#intro { position: absolute; z-index: 9; inset: 0; overflow: hidden; background: #0b0b0c; animation: intro-end 2.6s linear 1 both }
+/* Заставка. Здесь только вид и начальное положение, движение считает intro.js.
+   Двигаем лишь transform и opacity: их рисует видеокарта, поэтому без рывков. */
+.warming { opacity: .01 }
+.shown { animation: card .3s ease-out both }
+@keyframes card { from { opacity: .01 } }
+.playing .land { position: absolute; z-index: 10; inset: 0; overflow: hidden; padding: inherit; border-radius: 52px; background: #fff; opacity: 0; will-change: transform, opacity }
+#intro { position: absolute; z-index: 9; inset: 0; overflow: hidden; background: #0b0b0c }
+#intro i { position: absolute; display: block }
 #intro .stage { position: absolute; left: 50%; top: 50%; width: 390px; height: 844px; margin: -422px 0 0 -195px; transform: scale(var(--s, 1)) }
-#intro svg { position: absolute; display: block; overflow: visible }
-#intro .dark, #intro .lite { width: 390px; height: 844px; --ink: #0b0b0c }
-#intro .dark { inset: 0; --fg: #fff; --bg: #0b0b0c; --mid: #85858e; --shelf: #26262b; --tag: #fff; animation: intro-shelf 2.6s linear 1 both }
-#intro .lite { left: calc(var(--pw, 195px)/2 - 195px); top: calc(var(--ph, 422px)/2 - 422px); --fg: #0b0b0c; --bg: #fff; --mid: #a3a3ac; --shelf: #e4e4e8; --tag: #fff; animation: intro-lens 2.6s linear 1 both }
-#intro .phone { position: absolute; left: calc(195px - var(--pw, 195px)/2); top: calc(422px - var(--ph, 422px)/2); width: var(--pw, 195px); height: var(--ph, 422px); border-radius: 26px; background: #0b0b0c; box-shadow: 0 0 0 7px #0b0b0c, 0 0 0 9.5px #a1a1aa, 0 30px 60px 10px #000a; animation: intro-phone 2.6s linear 1 both, intro-round 2.6s linear 1 both }
-#intro .screen { position: absolute; inset: 0; overflow: hidden; border-radius: 26px; background: #fff; animation: intro-round 2.6s linear 1 both }
-#intro .hit { transform-box: view-box }
-#intro .h1 { animation: intro-hit1 2.6s linear 1 both }
-#intro .d1 { fill: #5a5a62; transform-box: fill-box; transform-origin: center; animation: intro-dot1 2.6s linear 1 both }
-#intro .h2 { animation: intro-hit2 2.6s linear 1 both }
-#intro .d2 { fill: #5a5a62; transform-box: fill-box; transform-origin: center; animation: intro-dot2 2.6s linear 1 both }
-#intro .h3 { animation: intro-hit3 2.6s linear 1 both }
-#intro .d3 { fill: #5a5a62; transform-box: fill-box; transform-origin: center; animation: intro-dot3 2.6s linear 1 both }
-#intro .blink { position: absolute; inset: 0; background: #0b0b0c; opacity: 0; animation: intro-blink 2.6s linear 1 both }
-#intro .isl { top: 9px; left: 50%; width: 62px; margin-left: -31px }
+#intro .scene { position: absolute; width: 390px; height: 844px; --ink: #0b0b0c; --tag: #fff; will-change: transform }
+#intro .scene svg { position: absolute; display: block; overflow: visible }
+#intro .all { inset: 0; width: 390px; height: 844px }
+#intro .dark { inset: 0; opacity: 0; --fg: #fff; --bg: #0b0b0c; --mid: #85858e; --shelf: #26262b }
+#intro .lite { left: calc(var(--pw, 195px)/2 - 195px); top: calc(var(--ph, 422px)/2 - 422px); --fg: #0b0b0c; --bg: #fff; --mid: #a3a3ac; --shelf: #e4e4e8 }
+#intro .hit { opacity: 0; will-change: transform, opacity }
+#intro .h1 { left: 248px; top: 85px; width: 116px; height: 196px }
+#intro .h2 { left: 16px; top: 416px; width: 122px; height: 51px }
+#intro .h3 { left: 236px; top: 575px; width: 140px; height: 126px }
+#intro .phone { position: absolute; left: calc(195px - var(--pw, 195px)/2); top: calc(422px - var(--ph, 422px)/2); width: var(--pw, 195px); height: var(--ph, 422px); border-radius: 26px; background: #0b0b0c; box-shadow: 0 0 0 7px #0b0b0c, 0 0 0 9.5px #a1a1aa, 0 20px 40px 6px #0009; transform: translateY(700px); will-change: transform }
+#intro .screen { position: absolute; inset: 0; overflow: hidden; border-radius: 26px; background: #fff }
+#intro .blink { inset: 0; background: #0b0b0c; opacity: 0; will-change: opacity }
+#intro .isl { position: absolute; top: 9px; left: 50%; width: 62px; height: 20px; margin-left: -31px; border-radius: 10px; background: radial-gradient(circle at 17px 10px, #5a5a62 3.2px, #5a5a6200 3.8px), radial-gradient(circle at 31px 10px, #5a5a62 3.2px, #5a5a6200 3.8px), radial-gradient(circle at 45px 10px, #5a5a62 3.2px, #5a5a6200 3.8px), #0b0b0c }
+#intro .isl i { top: 6.5px; left: 13.5px; width: 7px; height: 7px; border-radius: 50%; background: #f2430d; opacity: 0; will-change: transform, opacity }
+#intro .isl i + i { left: 27.5px }
+#intro .isl i + i + i { left: 41.5px }
 #intro .cam { position: absolute; inset: auto 0 0; height: 62px; background: #0b0b0c }
-#intro .cam svg { left: 50%; top: 9px; width: 42px; margin-left: -21px }
-#intro .veil { position: absolute; inset: 0; background: #fff; opacity: 0; animation: intro-veil 2.6s linear 1 both }
-#intro .press { transform-box: fill-box; transform-origin: center; animation: intro-press 2.6s linear 1 both }
-.playing .land { position: absolute; z-index: 10; inset: 0; overflow: hidden; padding: inherit; background: #fff; animation: intro-land 2.6s linear 1 both }
-@keyframes intro-phone {
-  0% { transform: translate(-70px, 760px) rotate(-14deg) }
-  3.48% { transform: translate(-70px, 760px) rotate(-14deg); animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  24.93% { transform: translate(79px, -196px) rotate(5deg); animation-timing-function: linear }
-  32.46% { transform: translate(82px, -200px) rotate(4deg); animation-timing-function: cubic-bezier(.6,0,.2,1) }
-  42.32% { transform: translate(-80px, 22px) rotate(-5deg); animation-timing-function: linear }
-  50.43% { transform: translate(-83px, 19px) rotate(-4deg); animation-timing-function: cubic-bezier(.6,0,.2,1) }
-  60.29% { transform: translate(80px, 182px) rotate(4deg); animation-timing-function: linear }
-  67.83% { transform: translate(82px, 186px) rotate(3deg); animation-timing-function: cubic-bezier(.6,0,.2,1) }
-  76.52% { transform: translate(0px, 0px) rotate(0deg) }
-  79.42% { transform: translate(0px, 0px) rotate(0deg); animation-timing-function: cubic-bezier(.6,0,.2,1) }
-  100% { transform: translate(0px, 0px) rotate(0deg) scale(2) }
-}
-@keyframes intro-lens {
-  0% { transform: rotate(14deg) translate(70px, -760px) }
-  3.48% { transform: rotate(14deg) translate(70px, -760px); animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  24.93% { transform: rotate(-5deg) translate(-79px, 196px); animation-timing-function: linear }
-  32.46% { transform: rotate(-4deg) translate(-82px, 200px); animation-timing-function: cubic-bezier(.6,0,.2,1) }
-  42.32% { transform: rotate(5deg) translate(80px, -22px); animation-timing-function: linear }
-  50.43% { transform: rotate(4deg) translate(83px, -19px); animation-timing-function: cubic-bezier(.6,0,.2,1) }
-  60.29% { transform: rotate(-4deg) translate(-80px, -182px); animation-timing-function: linear }
-  67.83% { transform: rotate(-3deg) translate(-82px, -186px); animation-timing-function: cubic-bezier(.6,0,.2,1) }
-  76.52% { transform: rotate(0deg) translate(0px, 0px) }
-  100% { transform: rotate(0deg) translate(0px, 0px) }
-}
-@keyframes intro-shelf {
-  0% { opacity: 0; transform: scale(1.12); animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  20.29% { opacity: 1; transform: none }
-  79.42% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(.6,0,.2,1) }
-  100% { opacity: .3; transform: scale(1.2) }
-}
-@keyframes intro-land {
-  0% { opacity: 0; transform: scale(.5); border-radius: 52px }
-  75.36% { opacity: 0; transform: scale(.5); border-radius: 52px; animation-timing-function: linear }
-  79.42% { opacity: 1; transform: scale(.5); border-radius: 52px; animation-timing-function: cubic-bezier(.6,0,.2,1) }
-  91.3% { border-radius: 52px; animation-timing-function: ease-in }
-  100% { opacity: 1; transform: none; border-radius: 0px }
-}
-@keyframes intro-veil {
-  0% { opacity: 0 }
-  69.57% { opacity: 0; animation-timing-function: linear }
-  75.94% { opacity: 1 }
-  100% { opacity: 1 }
-}
-@keyframes intro-round {
-  0% { border-radius: 26px }
-  91.3% { border-radius: 26px; animation-timing-function: ease-in }
-  100% { border-radius: 0px }
-}
-@keyframes intro-end {
-  0% { visibility: visible }
-  99.71% { visibility: visible; animation-timing-function: steps(1) }
-  100% { visibility: hidden }
-}
-@keyframes intro-hit1 {
-  0% { opacity: 0; transform: scale(1.35) }
-  22.03% { opacity: 0; transform: scale(1.35); animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  28.99% { opacity: 1; transform: none }
-  100% { opacity: 1; transform: none }
-}
-@keyframes intro-dot1 {
-  0% { fill: #5a5a62; transform: none }
-  28.99% { fill: #5a5a62; transform: none; animation-timing-function: steps(1) }
-  29.28% { fill: #f2430d; transform: scale(1.9); animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  37.68% { fill: #f2430d; transform: none }
-  100% { fill: #f2430d; transform: none }
-}
-@keyframes intro-hit2 {
-  0% { opacity: 0; transform: scale(1.35) }
-  40% { opacity: 0; transform: scale(1.35); animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  46.96% { opacity: 1; transform: none }
-  100% { opacity: 1; transform: none }
-}
-@keyframes intro-dot2 {
-  0% { fill: #5a5a62; transform: none }
-  46.96% { fill: #5a5a62; transform: none; animation-timing-function: steps(1) }
-  47.25% { fill: #f2430d; transform: scale(1.9); animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  55.65% { fill: #f2430d; transform: none }
-  100% { fill: #f2430d; transform: none }
-}
-@keyframes intro-hit3 {
-  0% { opacity: 0; transform: scale(1.35) }
-  57.97% { opacity: 0; transform: scale(1.35); animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  64.93% { opacity: 1; transform: none }
-  100% { opacity: 1; transform: none }
-}
-@keyframes intro-dot3 {
-  0% { fill: #5a5a62; transform: none }
-  64.93% { fill: #5a5a62; transform: none; animation-timing-function: steps(1) }
-  65.22% { fill: #f2430d; transform: scale(1.9); animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  73.62% { fill: #f2430d; transform: none }
-  100% { fill: #f2430d; transform: none }
-}
-@keyframes intro-blink {
-  0% { opacity: 0; animation-timing-function: steps(1) }
-  28.99% { opacity: .82; animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  34.78% { opacity: 0; animation-timing-function: steps(1) }
-  46.96% { opacity: .82; animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  52.75% { opacity: 0; animation-timing-function: steps(1) }
-  64.93% { opacity: .82; animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  70.72% { opacity: 0; animation-timing-function: steps(1) }
-  100% { opacity: 0 }
-}
-@keyframes intro-press {
-  0% { transform: none }
-  26.96% { transform: none; animation-timing-function: cubic-bezier(.6,0,.2,1) }
-  28.99% { transform: scale(.74); animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  35.36% { transform: none }
-  44.93% { transform: none; animation-timing-function: cubic-bezier(.6,0,.2,1) }
-  46.96% { transform: scale(.74); animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  53.33% { transform: none }
-  62.9% { transform: none; animation-timing-function: cubic-bezier(.6,0,.2,1) }
-  64.93% { transform: scale(.74); animation-timing-function: cubic-bezier(.22,1,.36,1) }
-  71.3% { transform: none }
-  100% { transform: none }
-}
+#intro .cam::before { content: ""; position: absolute; left: 50%; top: 9px; width: 37px; height: 37px; margin-left: -21px; border: 2.6px solid #fff; border-radius: 50% }
+#intro .cam i { left: 50%; top: 16.5px; width: 27px; height: 27px; margin-left: -13.5px; border-radius: 50%; background: #fff; will-change: transform }
+#intro .paper { inset: 0; background: #fff; opacity: 0; will-change: opacity }
 @media (prefers-reduced-motion: reduce) { #intro { display: none } }

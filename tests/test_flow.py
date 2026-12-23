@@ -142,7 +142,7 @@ def test_no_ready_network_without_password(new_client):
 def test_first_screen_leads_to_both_entrances(new_client):
     client = new_client()
     page = client.get("/").text
-    assert 'href="/login?as=checker"' in page and 'href="/login?as=staff"' in page and "емо" not in page
+    assert 'href="/login?as=checker"' in page and 'href="/login?as=staff"' in page and "емо" not in page and "Войти" not in page
     assert "Вход для проверяющего" in client.get("/login?as=checker").text
     assert "Вход для сотрудника" in client.post("/login?as=staff", data={"email": "x@example.com", "password": "x"}).text
 

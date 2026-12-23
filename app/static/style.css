@@ -65,9 +65,9 @@ dialog::backdrop{background:#0b0b0c73;animation:dim .3s}@keyframes dim{from{opac
 
 /* первый экран: две двери, проверяющий на светлом, сотрудник на чёрном */
 .land{display:flex;flex-direction:column;flex:1}.land h1{margin:22px 0 18px}
-.brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:19px;letter-spacing:-.03em}.brand svg{width:26px;height:26px}.brand a{margin-left:auto;padding:10px 0 10px 16px;font-size:16px;font-weight:500;letter-spacing:0;text-decoration:none}
+.brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:19px;letter-spacing:-.03em}.brand svg{width:26px;height:26px}
 .door{position:relative;flex:1;min-height:188px;max-height:320px;overflow:hidden;padding:22px;border-radius:28px;background:var(--soft);text-decoration:none;transition:transform .35s var(--ease);-webkit-tap-highlight-color:transparent}.door:active{transform:scale(.98)}
-.door+.door{margin-top:12px}.door b{display:block;font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.025em}.door small{width:52%;max-width:170px;margin-top:8px;font-size:16px;line-height:1.38}.door small span{white-space:nowrap}
+.door+.door{margin-top:12px}.door b{display:block;font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.025em}.door small{width:52%;max-width:170px;margin-top:8px;font-size:16px;line-height:1.38}.door small span{display:block;white-space:nowrap}
 .door>i{position:absolute;left:22px;bottom:22px;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--ink);color:#fff}
 .peek{position:absolute;right:22px;bottom:-12px;width:138px;height:208px;overflow:hidden;border-radius:22px;background:#fff;color:var(--ink);box-shadow:0 0 0 1px #e4e4e8,0 20px 40px -20px #0006;font-size:14px;font-weight:600;letter-spacing:-.01em;text-align:center;transform:rotate(6deg);transition:transform .6s var(--ease)}.peek svg{display:block;width:100%;margin-bottom:9px}
 .fix{background:var(--ink);color:#fff;--mut:#a1a1aa}.fix>i{background:#fff;color:#0b0b0c}

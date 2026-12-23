@@ -131,8 +131,8 @@ def save_items(con, template_id: int, items: list[dict]) -> None:
     for pos, item in enumerate(items, 1):
         if not item["question"].strip():
             raise ServiceError(f"Пункт {pos}: напишите вопрос")
-        if not 1 <= item["points"] <= 20:
-            raise ServiceError(f"Пункт {pos}: баллы от 1 до 20")
+        if not 1 <= item["points"] <= 50:
+            raise ServiceError(f"Пункт {pos}: баллы от 1 до 50")
         insert(con, "template_items", template_id=template_id, pos=pos, section=item["section"].strip(),
                question=item["question"].strip(), points=item["points"], need_photo=int(item["need_photo"]),
                critical=int(item["critical"]), kind=item["kind"], task_title=item["task_title"].strip() or item["question"].strip())
@@ -333,13 +333,16 @@ def accept_task(con, task: sqlite3.Row) -> None:
     event(con, task["company_id"], "first_closed_task")
 
 
-def score_with_fixes(con, audit_id: int, accepted_only: bool = False) -> int | None:
+def with_fixes(con, audit_id: int, accepted_only: bool = False) -> scoring.Result:
     """Каким будет балл, если исправленное засчитать. Балл самой проверки не меняется."""
     done = (task_rules.CLOSED,) if accepted_only else (task_rules.CLOSED, task_rules.REVIEW)
     fixed = {t["audit_item_id"] for t in con.execute("SELECT * FROM task_list WHERE audit_id=?", (audit_id,))
              if t["status"] in done}
+    if not fixed:
+        audit = con.execute("SELECT score, critical_failed FROM audits WHERE id=?", (audit_id,)).fetchone()
+        return scoring.Result(audit["score"], 100 - (audit["score"] or 0), bool(audit["critical_failed"]))
     return scoring.calculate([scoring.Item(r["points"], scoring.YES if r["id"] in fixed else r["answer"], bool(r["critical"]))
-                              for r in items(con, audit_id)]).score
+                              for r in items(con, audit_id)])
 
 
 def reopen_task(con, task: sqlite3.Row, comment: str, now: datetime) -> None:
@@ -365,12 +368,15 @@ def summary(con, company_id: int) -> list[dict]:
         dues = [datetime.fromisoformat(t["due_at"]) for t in
                 con.execute("SELECT due_at FROM tasks WHERE point_id=? AND status='open'", (p["id"],))]
         waiting = con.execute("SELECT COUNT(*) FROM tasks WHERE point_id=? AND status='review'", (p["id"],)).fetchone()[0]
-        score = last[0]["score"] if last else None
+        found = last[0]["score"] if last else None
         before = last[1]["score"] if len(last) > 1 else None
-        critical = bool(last and last[0]["critical_failed"])
+        # на главном экране пекарня такая, какая она сейчас: принятые исправления уже засчитаны
+        now_is = with_fixes(con, last[0]["id"], accepted_only=True) if last else None
+        score, critical = (now_is.score, now_is.critical_failed) if now_is else (None, False)
         points.append({
             "id": p["id"], "name": p["name"], "score": score,
-            "delta": score - before if score is not None and before is not None else None,
+            "was": found if found != score else None,
+            "delta": found - before if found is not None and before is not None else None,
             "open": len(dues), "waiting": waiting, "overdue": sum(d < now for d in dues), "critical": critical,
             "level": scoring.level(score, critical), "audited": last[0]["finished_at"] if last else None})
     order = {"bad": 0, "mid": 1, "none": 2, "good": 3}

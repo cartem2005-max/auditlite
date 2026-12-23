@@ -1,4 +1,7 @@
-"""Подсчёт балла проверки. Только целые числа, чтобы 23 из 40 всегда давало 58."""
+"""Подсчёт балла проверки: сто минус цена каждого нарушения.
+
+Не доля верных ответов: тогда в длинном чек-листе просроченное молоко стоило бы три балла, а в коротком тридцать.
+"""
 from dataclasses import dataclass
 
 YES, NO, NA = "yes", "no", "na"
@@ -17,18 +20,16 @@ class Item:
 @dataclass(frozen=True)
 class Result:
     score: int | None  # None: все пункты «Не относится», оценивать нечего
-    earned: int
-    maximum: int
+    lost: int
     critical_failed: bool
 
 
 def calculate(items: list[Item]) -> Result:
     used = [i for i in items if i.answer in (YES, NO)]
-    maximum = sum(i.points for i in used)
-    earned = sum(i.points for i in used if i.answer == YES)
-    score = (200 * earned + maximum) // (2 * maximum) if maximum else None
+    lost = sum(i.points for i in used if i.answer == NO)
+    score = max(0, 100 - lost) if used else None
     critical = any(i.critical and i.answer == NO for i in used)
-    return Result(score, earned, maximum, critical)
+    return Result(score, lost, critical)
 
 
 def problems(items: list[Item]) -> list[tuple[int, str]]:

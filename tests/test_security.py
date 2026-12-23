@@ -151,7 +151,7 @@ def test_refused_photo_leaves_no_file(new_client, picture):
     register(client)
     client.post("/app/audits", data={"point_id": 1, "template_id": 1})
     client.post("/app/audits/1/1", data={"answer": "no"})
-    for pos in range(2, 12):
+    for pos in range(2, 21):
         client.post(f"/app/audits/1/{pos}", data={"answer": "na"})
     client.post("/app/audits/1/finish")
     client.post("/app/audits/1/send")
@@ -223,7 +223,7 @@ def test_double_press_makes_one(new_client):
 
     client.post("/app/audits", data={"point_id": 1, "template_id": 1})
     client.post("/app/audits/1/1", data={"answer": "no"})
-    for pos in range(2, 12):
+    for pos in range(2, 21):
         client.post(f"/app/audits/1/{pos}", data={"answer": "na"})
     codes = at_once(lambda n: fresh[n].post("/app/audits/1/finish").status_code)
     assert codes == [200] * 6 and one("SELECT COUNT(*) FROM tasks")[0] == 1
@@ -315,7 +315,7 @@ def test_report_link_can_be_changed(new_client):
     register(client)
     register(stranger, "b@example.com")
     client.post("/app/audits", data={"point_id": 1, "template_id": 1})
-    for pos in range(1, 12):
+    for pos in range(1, 21):
         client.post(f"/app/audits/1/{pos}", data={"answer": "na"})
     client.post("/app/audits/1/finish")
     old = "/r/" + one("SELECT report_token FROM audits")[0]

@@ -10,7 +10,7 @@
 <ul class="rows">
 {% for p in points %}<li><a class="row" href="{{ url('/app/points/%d' % p.id) }}">{% if p.level == "bad" %}<i class="dot"></i>{% endif %}
 <span><b>{{ p.name }}</b><small class="{{ 'hot' if p.overdue else '' }}">{% if p.overdue %}Просрочено задач: {{ p.overdue }}{% elif p.waiting %}Ждут подтверждения: {{ p.waiting }}{% elif p.open %}В работе: {{ p.open }}{% elif p.audited %}Проверяли {{ p.audited|day }}{% else %}Ещё не проверяли{% endif %}</small></span>
-<span class="s">{% if p.score is not none %}{{ p.score }}{% endif %}{% if p.delta %}<small>{{ "%+d" % p.delta }}</small>{% endif %}</span></a></li>{% endfor %}
+<span class="s">{% if p.score is not none %}{{ p.score }}{% endif %}{% if p.was is not none %}<small>было {{ p.was }}</small>{% elif p.delta %}<small>{{ "%+d" % p.delta }}</small>{% endif %}</span></a></li>{% endfor %}
 </ul>
 <details><summary>Добавить пекарню</summary>
 <form method="post" action="{{ url('/app/points') }}">

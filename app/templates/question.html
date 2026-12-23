@@ -9,7 +9,7 @@
 <div class="top">{% if item.pos > 1 %}{{ ui.back("/app/audits/%d/%d" % (audit.id, item.pos - 1), "Назад") }}{% else %}{{ ui.back("/app/points/%d" % point.id, point.name) }}{% endif %}<span class="mut">{{ item.pos }} из {{ total }}</span></div>{% endblock %}
 {% block main %}
 <div class="stack">
-{% if following %}<article class="card next" aria-hidden="true"><div class="pic">{% set p = picture(following.question, following.kind) %}<img class="{{ p }}" src="{{ url('/static/pics/%s.svg' % p) }}" alt=""></div><div class="txt"><h2>{{ following.question }}</h2><p>{% if following.kind == "expiry" %}Снимите дату на упаковке, срок посчитает сервис{% else %}{{ following.section }}{% if following.need_photo %}, нужно фото{% endif %}{% endif %}</p></div></article>
+{% if following %}<article class="card next" aria-hidden="true"><div class="pic">{% set p = picture(following.question, following.kind) %}<img class="{{ p }}" src="{{ url('/static/pics/%s.svg' % p) }}" alt=""></div><div class="txt"><h2>{{ following.question }}</h2><p>{% if following.kind == "expiry" %}Снимите дату на упаковке, срок посчитает сервис{% else %}{{ following.section }}, нарушение минус {{ following.points }}{% if following.need_photo %}. Нужно фото{% endif %}{% endif %}</p></div></article>
 {% else %}<article class="card next" aria-hidden="true"><div class="txt" style="margin:auto;text-align:center"><h2>Это был последний вопрос</h2></div></article>{% endif %}
 <article class="card {{ '' if expiry else 'can' }}">
 <div class="pic">{% if photos %}<img class="real" src="{{ url('/photo/' + photos[-1].filename) }}" alt="Фото к пункту">{% if scan %}<div class="scan"></div>{% endif %}{% else %}{% set p = picture(item.question, item.kind) %}<img class="{{ p }}" src="{{ url('/static/pics/%s.svg' % p) }}" alt="">{% endif %}</div>
@@ -17,7 +17,7 @@
 {% if scan %}<h2>Читаю дату</h2><p>Обычно несколько секунд</p>
 {% elif expiry and pending %}<h2>{{ "Введите дату с упаковки" if tried else "Какая дата на упаковке?" }}</h2><p>{{ tried.why if tried and tried.why else "Срок посчитает сервис" }}</p>
 {% elif expiry and reads %}{% set r = reads[-1] %}<h2 class="{{ 'hot' if r.state == 'expired' else '' }}">{{ r.verdict }}</h2><p>{{ r.product }}, годен до {{ r.use_by|day }}{% if r.source == "ai" and tried and tried.raw_text %}<br>На упаковке: {{ tried.raw_text|truncate(70) }}{% endif %}{% if reads|length > 1 %}<br>Всего продуктов: {{ reads|length }}, просрочено: {{ reads|selectattr("state", "equalto", "expired")|list|length }}{% endif %}</p>
-{% else %}<h2>{{ item.question }}</h2><p>{% if expiry %}Снимите дату на упаковке, срок посчитает сервис{% else %}{{ item.section }}{% if item.need_photo %}, нужно фото{% endif %}{% if item.answer %}. Ответ был: {{ {"yes": "да", "no": "нет", "na": "здесь этого нет"}[item.answer] }}{% endif %}{% endif %}</p>{% endif %}
+{% else %}<h2>{{ item.question }}</h2><p>{% if expiry %}Снимите дату на упаковке, срок посчитает сервис{% else %}{{ item.section }}, нарушение минус {{ item.points }}{% if item.need_photo %}. Нужно фото{% endif %}{% if item.answer %}. Ответ был: {{ {"yes": "да", "no": "нет", "na": "здесь этого нет"}[item.answer] }}{% endif %}{% endif %}</p>{% endif %}
 </div>
 <div class="veil y" aria-hidden="true">Да</div><div class="veil n" aria-hidden="true">Нет</div>
 </article>

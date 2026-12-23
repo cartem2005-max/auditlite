@@ -75,7 +75,7 @@ def test_two_people_from_check_to_confirmation(new_client, picture):
 
     base = pass_audit(client, picture, date.today() - timedelta(days=5))
     result = client.post(base + "/finish")
-    assert ">65<" in result.text and "Есть критичное нарушение" in result.text and "Отправить в пекарню" in result.text
+    assert ">50<" in result.text and "Есть опасное нарушение" in result.text and "Отправить в пекарню" in result.text
     client.post(base + "/finish")
     assert one("SELECT COUNT(*) FROM tasks")[0] == 2
     assert "Всё исправлено" in staff.get("/my").text and staff.get("/my/tasks/1").status_code == 404  # ещё не отправлено
@@ -87,7 +87,7 @@ def test_two_people_from_check_to_confirmation(new_client, picture):
     assert "не похоже на фото" in staff.post("/my/tasks/1", files={"photo": ("x.jpg", b"not a photo", "image/jpeg")}).text
     assert staff.post("/my/tasks/1", files=picture).url.path == "/my/tasks/2"
     done = staff.post("/my/tasks/2", files=picture).text
-    assert "ждём подтверждения" in done and ">Было</small>65" in done and ">Будет</small>100" in done
+    assert "ждём подтверждения" in done and ">Было</small>50" in done and ">Будет</small>100" in done
 
     assert "Исправлено, подтвердите" in client.get("/app").text
     assert client.get("/app/audits/1/review").url.path == "/app/tasks/1"
@@ -99,7 +99,7 @@ def test_two_people_from_check_to_confirmation(new_client, picture):
     assert "Всё исправлено" in end and ">Стало</small>100" in end
     assert "Всё принято" in staff.get("/my/audits/1").text
     report = new_client().get("/r/" + one("SELECT report_token FROM audits")[0]).text
-    assert "65 из 100" in report and "С принятыми исправлениями: 100" in report
+    assert "50 из 100" in report and "С принятыми исправлениями: 100" in report
     assert one("SELECT COUNT(*) FROM events WHERE type IN ('signup','first_template','first_audit','first_task','first_closed_task')")[0] == 5
 
 
@@ -145,7 +145,7 @@ def test_ready_network_is_filled(new_client, monkeypatch):
     assert page.url.path == "/app" and page.text.index("Лесная, 4") < page.text.index("Южный рынок")
     assert "Просрочено задач: 1" in page.text and client.get("/login?as=staff").url.path == "/app"
     assert enter(staff, bakery.READY_STAFF).url.path == "/my"
-    report = one("SELECT report_token FROM audits WHERE score=65")
+    report = one("SELECT report_token FROM audits WHERE score=62")
     assert "просрочено на 1 день" in client.get("/r/" + report[0]).text.lower()
 
 
@@ -173,7 +173,7 @@ def test_checker_changes_due_time(new_client):
     page = client.post("/app/audits/1/1", data={"answer": "no", "due_at": "2020-01-01T10:00"})
     assert "срок уже прошёл" in page.text and one("SELECT answer FROM audit_items WHERE audit_id=1 AND pos=1")[0] is None
     client.post("/app/audits/1/1", data={"answer": "no", "due_at": "2099-05-04T10:30"})
-    for pos in range(2, 12):
+    for pos in range(2, 21):
         client.post(f"/app/audits/1/{pos}", data={"answer": "na"})
     client.post("/app/audits/1/finish")
     assert one("SELECT due_at FROM tasks")[0] == "2099-05-04T10:30"
@@ -190,7 +190,7 @@ def test_point_without_an_entrance_gets_one(new_client):
     write("UPDATE points SET user_id=NULL WHERE id=1")
     client.post("/app/audits", data={"point_id": 1, "template_id": 1})
     client.post("/app/audits/1/1", data={"answer": "no"})
-    for pos in range(2, 12):
+    for pos in range(2, 21):
         client.post(f"/app/audits/1/{pos}", data={"answer": "na"})
     client.post("/app/audits/1/finish")
     assert "нет входа" in client.post("/app/audits/1/send").text
@@ -304,9 +304,9 @@ def test_photo_after_yes_answers_the_question(new_client, picture):
 def test_fixing_one_answer_returns_to_the_list(new_client):
     client = new_client()
     start(client)
-    for pos in range(1, 12):
+    for pos in range(1, 21):
         page = client.post(f"/app/audits/1/{pos}", data={"answer": "na"})
-        assert page.url.path == ("/app/audits/1/finish" if pos == 11 else f"/app/audits/1/{pos + 1}")
+        assert page.url.path == ("/app/audits/1/finish" if pos == 20 else f"/app/audits/1/{pos + 1}")
     assert client.post("/app/audits/1/3", data={"answer": "yes"}).url.path == "/app/audits/1/finish"
 
 
@@ -336,3 +336,42 @@ def test_person_chooses_which_bakery_to_check(new_client):
     assert "Какую пекарню проверить?" in page and "пекарен: 2" in page
     client.post("/app/audits", data={"point_id": 2, "template_id": 1})
     assert one("SELECT point_id FROM audits")[0] == 2
+
+
+def test_main_screen_counts_accepted_fixes(new_client, picture):
+    """Исправления приняты: главный экран показывает пекарню такой, какая она сейчас."""
+    client, staff = new_client(), new_client()
+    register(client)
+    base = pass_audit(client, picture, date.today() - timedelta(days=5))
+    client.post(base + "/finish")
+    client.post(base + "/send")
+    assert ">50" in client.get("/app").text and "Одна пекарня требует внимания" in client.get("/app").text
+    enter(staff, "lesnaya", "smena-hleb-3")
+    staff.post("/my/tasks/1", files=picture)
+    client.post("/app/tasks/1/accept")
+    assert ">75<small>было 50" in client.get("/app").text
+    staff.post("/my/tasks/2", files=picture)
+    client.post("/app/tasks/2/accept")
+    page = client.get("/app").text
+    assert ">100<small>было 50" in page and "Срочных проблем нет" in page
+    assert "С исправлениями 100" in client.get("/app/points/1").text
+    client.post("/app/tasks/2/reopen", data={"comment": "снова просрочка"})
+    assert ">75<small>было 50" in client.get("/app").text
+
+
+def test_old_ready_checklist_is_replaced(new_client):
+    client = new_client()
+    register(client)
+    old = [("Вход и зал чистые, столы протёрты", 5), ("Своё", 5)]
+    write("DELETE FROM template_items WHERE pos>2")
+    for pos, (question, points) in enumerate(old, 1):
+        write("UPDATE template_items SET question=?, points=? WHERE pos=?", question, points, pos)
+    bakery.refresh_checklists()
+    assert one("SELECT COUNT(*) FROM template_items")[0] == 2  # свой чек-лист не трогаем
+    first = [r["question"] for r in rows("SELECT question FROM template_items ORDER BY pos")]
+    bakery._FIRST_VERSION, was = bakery.fingerprint(first), bakery._FIRST_VERSION
+    try:
+        bakery.refresh_checklists()
+    finally:
+        bakery._FIRST_VERSION = was
+    assert one("SELECT COUNT(*) FROM template_items")[0] == 20

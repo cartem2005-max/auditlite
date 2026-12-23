@@ -50,6 +50,7 @@ view.env.filters.update(day=short_date, moment=short_time)
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init()
+    bakery.refresh_checklists()
     bakery.ready_network()
     stop = threading.Event()
     threading.Thread(target=backup.every_day, args=(stop,), daemon=True).start()
@@ -288,7 +289,8 @@ def point_page(request: Request, con: Db, company: Company, point_id: int, error
                          (point_id,)).fetchall()
     tasks = con.execute("SELECT * FROM task_list WHERE point_id=? ORDER BY status DESC, due_at", (point_id,)).fetchall()
     templates = con.execute("SELECT * FROM templates WHERE company_id=? AND status='ready'", (company["id"],)).fetchall()
-    return page(request, "point.html", company=company, point=point, audits=audits, templates=templates, error=error,
+    fixed = {a["id"]: service.with_fixes(con, a["id"], accepted_only=True).score for a in audits}
+    return page(request, "point.html", company=company, point=point, audits=audits, fixed=fixed, templates=templates, error=error,
                 tasks=[with_overdue(t, point["tz"]) for t in tasks])
 
 
@@ -338,7 +340,7 @@ def result(request: Request, con: Db, company: Company, audit_id: int, error: Sa
     tasks = [with_overdue(t, point["tz"]) for t in
              con.execute("SELECT * FROM task_list WHERE audit_id=? ORDER BY due_at, id", (audit_id,))]
     return page(request, "result.html", company=company, audit=audit, point=point, tasks=tasks, error=error,
-                now_score=service.score_with_fixes(con, audit_id, accepted_only=True))
+                now_score=service.with_fixes(con, audit_id, accepted_only=True).score)
 
 
 @web.post("/app/audits/{audit_id}/send")
@@ -501,7 +503,7 @@ def report(request: Request, con: Db, token: str):
     tasks = {t["audit_item_id"]: with_overdue(t, point["tz"]) for t in con.execute(
         "SELECT * FROM task_list WHERE audit_id=?", (audit["id"],))}
     return page(request, "report.html", mine=mine, audit=audit, point=point, items=rows, photos=pics, reads=reads, tasks=tasks,
-                now_score=service.score_with_fixes(con, audit["id"], accepted_only=True))
+                now_score=service.with_fixes(con, audit["id"], accepted_only=True).score)
 
 
 def task_photos(con: sqlite3.Connection, task: sqlite3.Row) -> dict:
@@ -564,7 +566,7 @@ def staff_audit(request: Request, con: Db, me: Staff, audit_id: int):
     point = own(con, "point_list", audit["point_id"], me["id"])
     tasks = [with_overdue(t, point["tz"]) for t in rows]
     return page(request, "staff.html", me=me, audit=audit, point=point, tasks=tasks,
-                todo=[t for t in tasks if t["status"] == task_rules.OPEN], now_score=service.score_with_fixes(con, audit_id))
+                todo=[t for t in tasks if t["status"] == task_rules.OPEN], now_score=service.with_fixes(con, audit_id).score)
 
 
 @web.get("/my/tasks/{task_id}")

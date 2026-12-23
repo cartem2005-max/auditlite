@@ -8,7 +8,7 @@
 {% if to_send %}
 <p class="mut">{{ point.name }}, {{ audit.finished_at|day }}</p>
 {{ ui.score(audit.score) }}
-{% if audit.critical_failed %}<p class="hot" style="margin-bottom:8px">Есть критичное нарушение</p>{% endif %}
+{% if audit.critical_failed %}<p class="hot" style="margin-bottom:8px">Есть опасное нарушение</p>{% endif %}
 <h2>Созданы задачи: {{ tasks|length }}</h2>
 {{ list() }}
 <div class="grow"></div>

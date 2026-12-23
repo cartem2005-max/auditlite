@@ -9,7 +9,7 @@
 {% else %}<li class="row mut">Задач нет</li>{% endfor %}</ul>
 <h2>Проверки</h2>
 <ul class="rows">{% for a in audits %}
-<li><a class="row" href="{{ url('/r/' + a.report_token) }}"><span><b>{{ a.finished_at|day }}</b></span><span class="s">{{ a.score if a.score is not none else "нет" }}</span></a></li>
+<li><a class="row" href="{{ url('/r/' + a.report_token) }}"><span><b>{{ a.finished_at|day }}</b>{% if fixed[a.id] != a.score %}<small>С исправлениями {{ fixed[a.id] }}</small>{% endif %}</span><span class="s">{{ a.score if a.score is not none else "нет" }}</span></a></li>
 {% else %}<li class="row mut">Ещё не проверяли</li>{% endfor %}</ul>
 {{ ui.invite(point.login) }}
 <details {{ "open" if not point.login }}><summary>{{ "Сменить пароль" if point.login else "Создать вход" }}</summary>

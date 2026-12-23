@@ -1,25 +1,23 @@
-import pytest
-
 from app.scoring import NA, NO, YES, Item, calculate, level, problems
 
 
 def test_all_yes_and_all_no():
     assert calculate([Item(5, YES), Item(10, YES)]).score == 100
-    assert calculate([Item(5, NO), Item(10, NO)]).score == 0
+    assert calculate([Item(60, NO), Item(50, NO)]).score == 0  # ниже нуля не бывает
 
 
-def test_not_applicable_leaves_the_maximum():
-    result = calculate([Item(80, YES), Item(15, NO, critical=True), Item(5, NA)])
-    assert (result.score, result.maximum, result.critical_failed) == (84, 95, True)
+def test_each_violation_costs_its_own_price():
+    result = calculate([Item(25, NO, critical=True), Item(10, NO), Item(3, YES), Item(25, NA)])
+    assert (result.score, result.lost, result.critical_failed) == (65, 35, True)
+
+
+def test_price_does_not_depend_on_checklist_length():
+    short, long = [Item(25, NO)], [Item(25, NO)] + [Item(10, YES)] * 30
+    assert calculate(short).score == calculate(long).score == 75
 
 
 def test_nothing_to_score():
     assert calculate([Item(5, NA), Item(5, NA, critical=True)]).score is None
-
-
-@pytest.mark.parametrize("earned, maximum, score", [(1, 8, 13), (23, 40, 58), (1, 3, 33), (2, 3, 67)])
-def test_half_goes_up(earned, maximum, score):
-    assert calculate([Item(earned, YES), Item(maximum - earned, NO)]).score == score
 
 
 def test_cannot_finish_without_answer_or_photo():

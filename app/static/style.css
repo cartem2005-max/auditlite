@@ -1,7 +1,5 @@
 /* Правило цвета: чёрный и белый это обычное состояние, --acc появляется только там, где проблема. */
-:root{--ink:#0b0b0c;--mut:#6b6b73;--line:#e9e9ec;--soft:#f5f5f6;--acc:#f2430d;--acct:#cf3606;--ease:cubic-bezier(.22,1,.36,1);color-scheme:light}
-@view-transition{navigation:auto}
-::view-transition-old(root),::view-transition-new(root){animation-duration:.28s;animation-timing-function:var(--ease)}
+:root{--ink:#0b0b0c;--mut:#6b6b73;--line:#e9e9ec;--soft:#f5f5f6;--acc:#f2430d;--acct:#cf3606;--ease:cubic-bezier(.22,1,.36,1);--spring:linear(0,.009,.035 2.1%,.141,.281 6.7%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1.004 83.8%,1);color-scheme:light}
 *{box-sizing:border-box;min-width:0;margin:0}
 body{background:var(--soft);color:var(--ink);font:400 17px/1.42 Onest,system-ui,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
 main{position:relative;max-width:460px;min-height:100dvh;margin:auto;background:#fff;padding:16px 20px max(28px,env(safe-area-inset-bottom));display:flex;flex-direction:column}
@@ -53,8 +51,6 @@ details{margin-top:18px}summary{min-height:48px;padding:12px 0;font-weight:500;c
 
 /* шторка снизу */
 dialog{position:fixed;inset:auto 0 0;width:100%;max-width:460px;max-height:92dvh;margin:0 auto;padding:26px 20px max(20px,env(safe-area-inset-bottom));border:0;border-radius:28px 28px 0 0;background:#fff;color:var(--ink)}
-dialog[open]{animation:up .5s var(--ease)}@keyframes up{from{transform:translateY(100%)}}
-dialog::backdrop{background:#0b0b0c73;animation:dim .3s}@keyframes dim{from{opacity:0}}
 .who{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--line)}.who label{margin:0;font-size:17px;font-weight:400;color:var(--mut)}
 .who input,.who select{width:auto;flex:1;min-height:54px;margin:0;padding:10px 0;background:none;border-radius:8px;text-align:right;font-weight:600}.who input[type=datetime-local]{flex:none}
 .quick{display:flex;gap:8px;margin-top:12px}.quick button{flex:1;min-height:48px;border:0;border-radius:14px;background:var(--soft);font-weight:500;cursor:pointer;transition:background .25s,color .25s}.quick button.on{background:var(--ink);color:#fff}
@@ -106,7 +102,10 @@ summary{list-style:none;display:flex;justify-content:space-between;align-items:c
 
 /* подсказки под полями: надёжность пароля и опечатка в почте */
 .meter{display:flex;align-items:center;gap:12px;margin-top:8px;font-size:14px;color:var(--mut)}
-.meter i{--w:0;position:relative;flex:none;width:96px;height:4px;border-radius:4px;background:var(--line);overflow:hidden}
-.meter i::after{content:"";position:absolute;inset:0;border-radius:4px;background:var(--ink);transform:translateX(calc(var(--w)*100% - 100%));transition:transform .35s var(--ease),background .25s}
-.meter.bad{color:var(--acct)}.meter.bad i::after{background:var(--acc)}
+.meter i{display:flex;align-items:flex-end;gap:4px;flex:none;width:112px;height:20px;transition:gap .45s var(--spring)}
+.meter b{flex:none;width:5px;height:5px;margin:0 2.5px;border-radius:50%;background:#cfcfd6;transition:width .45s var(--spring),height .45s var(--spring),margin .45s var(--spring),border-radius .3s,background .2s}
+.meter b.on{width:10px;height:18px;margin:0;border-radius:5px 5px 2px 2px;background:var(--ink)}
+.meter.loaf i{gap:0;animation:hop .6s .12s var(--ease)}.meter.loaf b.on{border-radius:0;height:17px}.meter.loaf b:first-child{border-radius:8px 0 0 3px}.meter.loaf b:last-child{border-radius:0 8px 3px 0}
+.meter.bad{color:var(--acct)}.meter.bad b.on{background:var(--acc);animation:wobble .4s calc(var(--n)*22ms) both}
+@keyframes hop{30%{transform:translateY(-6px) scale(1.04,.98)}60%{transform:translateY(0) scale(1.05,.9)}}@keyframes wobble{30%{transform:rotate(-9deg)}65%{transform:rotate(7deg)}}
 .typo{display:block;margin-top:8px;padding:6px 0;border:0;background:none;color:var(--acct);font-size:15px;font-weight:500;text-align:left;cursor:pointer}.typo[hidden]{display:none}

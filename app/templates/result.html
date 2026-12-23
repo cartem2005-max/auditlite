@@ -15,6 +15,7 @@
 <form method="post" action="{{ url('/app/audits/%d/send' % audit.id) }}"><button class="btn" style="margin-top:20px">Отправить в пекарню</button></form>
 {% elif tasks and closed|length == tasks|length %}
 <div class="grow"></div>
+{{ ui.yay() }}
 <h1 style="font-size:40px">Всё исправлено</h1>
 <p class="mut" style="margin-top:12px">{{ point.name }}. Вы подтвердили исправлений: {{ closed|length }}.</p>
 {% if audit.score is not none %}<div class="was"><span><small>Было</small>{{ audit.score }}</span><span><small>Стало</small>{{ now_score }}</span></div>{% endif %}
@@ -23,6 +24,7 @@
 <a class="lnk" href="{{ url('/r/' + audit.report_token) }}">Открыть отчёт</a>
 {% else %}
 <div class="grow"></div>
+{{ ui.yay() }}
 <h1 style="font-size:40px">Проверка закончена</h1>
 <p class="mut" style="margin-top:12px">{{ point.name }}{% if audit.score is not none %}, {{ audit.score }} из 100{% endif %}. {% if tasks %}Замечания отправлены в пекарню. Когда их исправят, вы увидите это на главном экране.{% else %}Замечаний нет.{% endif %}</p>
 {% if tasks %}{{ list() }}{{ ui.invite(point.login) }}{% endif %}

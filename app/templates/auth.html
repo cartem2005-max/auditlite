@@ -5,7 +5,6 @@
 {% block before %}<div class="top">{{ ui.back("/", "Назад") }}</div>{% if mode == "signup" %}{{ ui.setup(1) }}{% endif %}{% endblock %}
 {% block main %}
 <h1>{{ "Подключите свои пекарни" if mode == "signup" else {"checker": "Вход для проверяющего", "staff": "Вход для пекарни"}.get(role, "Вход") }}</h1>
-{% if mode == "signup" %}<p class="mut">Это делает владелец или управляющий, он же потом и проверяет</p>{% endif %}
 <form method="post">
 {% if mode == "signup" %}<label>Как называется ваша сеть<input name="company" required maxlength="80" value="{{ company_name or '' }}"></label>{% endif %}
 {% if mode == "signup" %}<label>Как вас зовут<input name="name" required maxlength="80" autocomplete="given-name" value="{{ name or '' }}"></label>{% endif %}

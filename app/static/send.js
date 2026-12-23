@@ -38,14 +38,16 @@ addEventListener('pageshow', () => document.querySelectorAll('form[data-sent]').
 document.getElementById('read')?.requestSubmit();
 // Надёжность пароля видно, пока его набирают. Слабый сервер тоже не примет.
 document.querySelectorAll('[data-weak]').forEach(input => {
-  const meter = input.closest('label').nextElementSibling, bar = meter.querySelector('i'), text = meter.querySelector('span'), hint = text.textContent;
+  const meter = input.closest('label').nextElementSibling, crumbs = meter.querySelectorAll('b'), text = meter.querySelector('span'), hint = text.textContent;
   input.addEventListener('input', () => {
     const p = input.value, low = p.toLowerCase();
     const weak = new Set(low).size < 5 || /^\d+$/.test(p) || input.dataset.weak.split(' ').some(w => low.includes(w));
     const kinds = [/\p{Ll}/u, /\p{Lu}/u, /\d/, /[^\p{L}\d]/u].filter(r => r.test(p)).length;
-    const [width, label] = !p ? [0, hint] : p.length < 8 ? [Math.min(p.length, 7) / 24, `Ещё знаков: ${8 - p.length}`]
-      : weak ? [.33, 'Слабый, легко подобрать'] : p.length > 11 && kinds > 1 || p.length > 9 && kinds > 2 ? [1, 'Надёжный'] : [.66, 'Нормальный'];
-    bar.style.setProperty('--w', width);
+    const [level, label] = !p ? [0, hint] : p.length < 8 ? [0, `Ещё знаков: ${8 - p.length}`]
+      : weak ? [1, 'Слабый, легко подобрать'] : p.length > 11 && kinds > 1 || p.length > 9 && kinds > 2 ? [3, 'Надёжный'] : [2, 'Нормальный'];
+    // крошки становятся ломтиками, а надёжный пароль собирает их в буханку
+    crumbs.forEach((b, n) => b.classList.toggle('on', n < p.length));
+    meter.classList.toggle('loaf', level === 3);
     text.textContent = label;
     meter.classList.toggle('bad', p.length > 7 && weak);
     input.setCustomValidity(p.length > 7 && weak ? 'Такой пароль легко подобрать. Смешайте буквы и цифры' : '');

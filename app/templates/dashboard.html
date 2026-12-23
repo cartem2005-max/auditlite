@@ -5,8 +5,8 @@
 {% set bad = points|selectattr("level", "equalto", "bad")|list %}
 {% for a in unsent %}{{ ui.push("/app/audits/%d/result" % a.id, "Замечания не отправлены", a.name) }}{% endfor %}
 {% for a in review %}{{ ui.push("/app/audits/%d/review" % a.id, "Исправлено, подтвердите", "%s: %d из %d" % (a.name, a.review, a.total)) }}{% endfor %}
-<h1>{% if not points|selectattr("audited")|list %}Начните с первой проверки{% elif bad|length == 1 %}Одна пекарня требует внимания{% elif bad %}Требуют внимания: {{ bad|length }}{% else %}Срочных проблем нет{% endif %}</h1>
-<p class="mut">{{ company.name }}</p>
+<h1>{% if not points|selectattr("audited")|list %}Всё готово, можно проверять{% elif bad|length == 1 %}Одна пекарня требует внимания{% elif bad %}Требуют внимания: {{ bad|length }}{% else %}Срочных проблем нет{% endif %}</h1>
+<p class="mut">{{ company.name }}, пекарен: {{ points|length }}</p>
 <ul class="rows">
 {% for p in points %}<li><a class="row" href="{{ url('/app/points/%d' % p.id) }}">{% if p.level == "bad" %}<i class="dot"></i>{% endif %}
 <span><b>{{ p.name }}</b><small class="{{ 'hot' if p.overdue else '' }}">{% if p.overdue %}Просрочено задач: {{ p.overdue }}{% elif p.waiting %}Ждут подтверждения: {{ p.waiting }}{% elif p.open %}В работе: {{ p.open }}{% elif p.audited %}Проверяли {{ p.audited|day }}{% else %}Ещё не проверяли{% endif %}</small></span>
@@ -19,6 +19,11 @@
 <div class="grow"></div>
 {% if not templates %}<form method="post" action="{{ url('/app/templates/bakery') }}"><button class="btn">Взять готовый чек-лист</button></form>
 {% elif unfinished %}<a class="btn" href="{{ url('/app/audits/%d/finish' % unfinished.id) }}">Продолжить: {{ unfinished.name }}</a>
+{% elif points|length > 1 %}<button class="btn {{ 'sec' if review or unsent else '' }}" type="button" data-open="which">Начать проверку</button>
+<dialog id="which" aria-labelledby="whichh"><h2 id="whichh" tabindex="-1" autofocus>Какую пекарню проверить?</h2>
+<form method="post" action="{{ url('/app/audits') }}"><input type="hidden" name="template_id" value="{{ templates[0].id }}">
+<ul class="rows">{% for p in order %}<li><button class="row" name="point_id" value="{{ p.id }}"><span><b>{{ p.name }}</b><small>{% if p.audited %}Проверяли {{ p.audited|day }}{% else %}Ещё не проверяли{% endif %}</small></span>{{ ui.icon("right") }}</button></li>{% endfor %}</ul></form>
+<button class="lnk" type="button" data-close>Отмена</button></dialog>
 {% elif following %}<form method="post" action="{{ url('/app/audits') }}"><input type="hidden" name="point_id" value="{{ following.id }}"><input type="hidden" name="template_id" value="{{ templates[0].id }}"><button class="btn {{ 'sec' if review or unsent else '' }}">Начать проверку</button></form>
 <p class="mut" style="text-align:center;margin-top:10px;font-size:15px">{{ following.name }}, {{ "давно не проверяли" if following.audited else "ещё не проверяли" }}</p>{% endif %}
 {% endblock %}

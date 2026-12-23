@@ -254,7 +254,7 @@ def test_new_network_is_set_up_step_by_step(new_client):
 
     page = client.post("/app/start/done")
     client.post("/app/start/done")
-    assert page.url.path == "/app" and "Начните с первой проверки" in page.text
+    assert page.url.path == "/app" and "Всё готово, можно проверять" in page.text
     assert one("SELECT COUNT(*) FROM templates")[0] == 1
 
 
@@ -325,3 +325,14 @@ def test_bakery_enters_by_its_name(new_client):
     register(client, point="Лесная, 4")
     assert enter(client, "Лесная, 4", "smena-hleb-3").url.path == "/my"
     assert enter(client, "lesnaya-4", "smena-hleb-3").url.path == "/my"
+
+
+def test_person_chooses_which_bakery_to_check(new_client):
+    client = new_client()
+    register(client)
+    assert "Какую пекарню проверить?" not in client.get("/app").text
+    client.post("/app/points", data={"name": "Мира, 18", "password": "mira-hleb-4"})
+    page = client.get("/app").text
+    assert "Какую пекарню проверить?" in page and "пекарен: 2" in page
+    client.post("/app/audits", data={"point_id": 2, "template_id": 1})
+    assert one("SELECT point_id FROM audits")[0] == 2

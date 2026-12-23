@@ -1,3 +1,4 @@
+import hashlib
 import sqlite3
 import threading
 from contextlib import asynccontextmanager
@@ -26,8 +27,12 @@ POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inlin
 view = Jinja2Templates(directory=HERE / "templates")
 
 
+# номер меняется вместе со стилями и скриптами: после обновления телефон не покажет старые
+VERSION = hashlib.sha256(b"".join(f.read_bytes() for f in sorted((HERE / "static").glob("*.*")))).hexdigest()[:8]
+
+
 def url(path: str) -> str:
-    return config.BASE_PATH + path
+    return config.BASE_PATH + path + (f"?v={VERSION}" if path.startswith("/static/") else "")
 
 
 def short_date(value: str | None) -> str:
@@ -243,6 +248,7 @@ def dashboard(request: Request, con: Db, company: Company, error: Said):
     if not points:
         return go("/app/start")
     return page(request, "dashboard.html", company=company, points=points, following=service.oldest(points),
+                order=sorted(points, key=lambda p: p["audited"] or ""),
                 unsent=[a for a in work if not a["sent_at"]], review=[a for a in work if a["review"]],
                 templates=templates, unfinished=unfinished, error=error)
 

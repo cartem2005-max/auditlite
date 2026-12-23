@@ -33,7 +33,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
 /* списки */
 .rows{list-style:none;padding:0;margin-top:14px}.rows>li{border-top:1px solid var(--line)}
 .row{display:flex;gap:14px;align-items:center;justify-content:space-between;min-height:68px;padding:13px 0;text-decoration:none}
-.row>span:first-of-type{flex:1}.row b,.rows b{font-weight:600;letter-spacing:-.01em}.s{font-size:22px;font-weight:500;letter-spacing:-.02em;text-align:right}
+button.row{width:100%;border:0;background:none;text-align:left;cursor:pointer}.row>span:first-of-type{flex:1}.row b,.rows b{font-weight:600;letter-spacing:-.01em}.s{font-size:22px;font-weight:500;letter-spacing:-.02em;text-align:right}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--acc);flex:none}
 details{margin-top:18px}summary{min-height:48px;padding:12px 0;font-weight:500;cursor:pointer}
 

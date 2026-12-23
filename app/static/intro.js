@@ -53,9 +53,10 @@
     // Иначе она готовит эффекты прямо посреди заставки, и та замирает.
     const all = main.getAnimations({ subtree: true });
     all.forEach(a => a.pause());
-    for (const t of [300, 690, 900, 1140, 1580, 1800, 2020, 2350, 2500, 2660, 0]) {
+    for (const t of [300, 640, 690, 760, 900, 1140, 1580, 1800, 2020, 2350, 2500, 2660, 0]) {
       all.forEach(a => { a.currentTime = t; });
       await frame();
+      await frame(); // один кадр видеокарта может пропустить
     }
     if (!intro.isConnected) return;
     main.classList.replace('warming', 'shown');

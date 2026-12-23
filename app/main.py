@@ -146,7 +146,7 @@ def signup(request: Request, con: Db, company: Annotated[str, Form()], name: Ann
         if not company.strip():
             raise service.ServiceError("Напишите название сети")
         company_id = db.insert(con, "companies", name=company.strip()[:80], created_at=db.utcnow())
-        user_id = service.add_user(con, company_id, name, service.CHECKER, email, password)
+        user_id = service.add_checker(con, company_id, name, email, password)
     except service.ServiceError as error:
         con.rollback()
         return page(request, "auth.html", 400, mode="signup", error=str(error), email=email, company_name=company, name=name)
@@ -164,7 +164,7 @@ def login_form(request: Request, con: Db, role: Role = ""):
 def login(request: Request, con: Db, email: Annotated[str, Form()], password: Annotated[str, Form()], role: Role = ""):
     user = con.execute("SELECT * FROM users WHERE email=?", (email.strip().lower(),)).fetchone()
     if not user or not security.check_password(password, user["password_hash"]):
-        return page(request, "auth.html", 400, mode="login", role=role, error="Почта или пароль не подходят", email=email)
+        return page(request, "auth.html", 400, mode="login", role=role, error="Логин или пароль не подходят" if role == service.STAFF else "Почта или пароль не подходят", email=email)
     return signed_in(con, user["id"], user["role"])
 
 
@@ -180,16 +180,8 @@ def logout(request: Request, con: Db):
 
 @web.get("/app/start")
 def start_points(request: Request, con: Db, company: Company, error: str = ""):
-    """Подключение новой сети: сначала пекарни, потом сотрудники, потом первая проверка."""
-    return page(request, "start.html", company=company, step=2, points=service.point_list(con, company["id"]), error=error)
-
-
-@web.get("/app/start/people")
-def start_people(request: Request, con: Db, company: Company, error: str = ""):
-    points = service.point_list(con, company["id"])
-    if not points:
-        return go("/app/start")
-    return page(request, "start.html", company=company, step=3, points=points, people=service.staff(con, company["id"]), error=error)
+    """Подключение новой сети: сначала пекарни, потом первая проверка."""
+    return page(request, "start.html", company=company, points=service.point_list(con, company["id"]), error=error)
 
 
 @web.post("/app/start/done")
@@ -211,39 +203,27 @@ def dashboard(request: Request, con: Db, company: Company, error: str = ""):
         return go("/app/start")
     return page(request, "dashboard.html", company=company, points=points, following=service.oldest(points),
                 unsent=[a for a in work if not a["sent_at"]], review=[a for a in work if a["review"]],
-                templates=templates, unfinished=unfinished, people=service.staff(con, company["id"]), error=error)
+                templates=templates, unfinished=unfinished, error=error)
 
 
 @web.post("/app/points")
-def add_point(con: Db, company: Company, name: Annotated[str, Form()], user_id: Annotated[str, Form()] = "",
+def add_point(con: Db, company: Company, name: Annotated[str, Form()], password: Annotated[str, Form()],
               start: Annotated[bool, Form()] = False):
-    back = "/app/start" if start else "/app"
-    if not name.strip():
-        return go(back, "Напишите название или адрес")
     try:
-        person = service.staff_id(con, company["id"], user_id)
+        point_id = service.add_point(con, company["id"], name, password)
     except service.ServiceError as error:
-        return refuse(con, back, error)
-    db.insert(con, "points", company_id=company["id"], name=name.strip()[:80], user_id=person)
-    return go(back)
+        return refuse(con, "/app/start" if start else "/app", error)
+    return go("/app/start" if start else f"/app/points/{point_id}")
 
 
-@web.get("/app/people")
-def people_page(request: Request, con: Db, company: Company, error: str = ""):
-    return page(request, "people.html", company=company, people=service.staff(con, company["id"]),
-                points=service.point_list(con, company["id"]), error=error)
-
-
-@web.post("/app/people")
-def add_person(con: Db, company: Company, name: Annotated[str, Form()], email: Annotated[str, Form()],
-               password: Annotated[str, Form()], where: Annotated[str, Form()] = "", start: Annotated[bool, Form()] = False):
-    back = "/app/start/people" if start else "/app/people"
+@web.post("/app/points/{point_id}/password")
+def point_password(con: Db, company: Company, point_id: int, password: Annotated[str, Form()]):
+    point = own(con, "points", point_id, company["id"])
     try:
-        user_id = service.add_user(con, company["id"], name, service.STAFF, email, password)
-        service.put_in_charge(con, company["id"], user_id, where)
+        service.set_point_password(con, point, password)
     except service.ServiceError as error:
-        return refuse(con, back, error)
-    return go(back)
+        return refuse(con, f"/app/points/{point_id}", error)
+    return go(f"/app/points/{point_id}")
 
 
 @web.post("/app/templates/bakery")
@@ -253,13 +233,13 @@ def add_bakery_template(con: Db, company: Company):
 
 
 @web.get("/app/points/{point_id}")
-def point_page(request: Request, con: Db, company: Company, point_id: int):
+def point_page(request: Request, con: Db, company: Company, point_id: int, error: str = ""):
     point = own(con, "point_list", point_id, company["id"])
     audits = con.execute("SELECT * FROM audits WHERE point_id=? AND finished_at IS NOT NULL ORDER BY finished_at DESC, id DESC",
                          (point_id,)).fetchall()
     tasks = con.execute("SELECT * FROM task_list WHERE point_id=? ORDER BY status DESC, due_at", (point_id,)).fetchall()
     templates = con.execute("SELECT * FROM templates WHERE company_id=? AND status='ready'", (company["id"],)).fetchall()
-    return page(request, "point.html", company=company, point=point, audits=audits, templates=templates,
+    return page(request, "point.html", company=company, point=point, audits=audits, templates=templates, error=error,
                 tasks=[with_overdue(t, point["tz"]) for t in tasks])
 
 
@@ -309,7 +289,6 @@ def result(request: Request, con: Db, company: Company, audit_id: int, error: st
     tasks = [with_overdue(t, point["tz"]) for t in
              con.execute("SELECT * FROM task_list WHERE audit_id=? ORDER BY due_at, id", (audit_id,))]
     return page(request, "result.html", company=company, audit=audit, point=point, tasks=tasks, error=error,
-                workers={t["user_id"]: t["responsible"] for t in tasks if t["user_id"]},
                 now_score=service.score_with_fixes(con, audit_id, accepted_only=True))
 
 
@@ -349,20 +328,19 @@ def question(request: Request, con: Db, company: Company, audit_id: int, pos: in
     return page(request, "question.html", company=company, audit=audit, item=item, point=point, total=total,
                 photos=pics, reads=reads, following=following, error=error,
                 pending=pending, tried=tried, scan=bool(pending and not tried and reader.enabled()),
-                people=service.staff(con, company["id"]), due=due, now=now, quick=[(name, at) for name, at in quick if at > now])
+                due=due, now=now, quick=[(name, at) for name, at in quick if at > now])
 
 
 @web.post("/app/audits/{audit_id}/{pos}")
 def answer(con: Db, company: Company, audit_id: int, pos: int, answer: Annotated[str, Form()],
            comment: Annotated[str, Form()] = "", photo: Annotated[UploadFile | None, File()] = None,
-           assignee: Annotated[str, Form()] = "", due_at: Annotated[str, Form()] = ""):
+           due_at: Annotated[str, Form()] = ""):
     audit, item = own_item(con, audit_id, pos, company["id"])
     point = own(con, "point_list", audit["point_id"], company["id"])
     try:
         service.set_answer(con, item, answer, comment)
         if answer == scoring.NO:
-            person = service.staff_id(con, company["id"], assignee)
-            service.set_task(con, item, person, due_at, service.local_now(point["tz"]))
+            service.set_task(con, item, due_at, service.local_now(point["tz"]))
         if data := read_upload(photo):
             photos.save(con, company["id"], data, audit_item_id=item["id"])
     except (service.ServiceError, photos.PhotoError) as error:
@@ -468,24 +446,12 @@ def task_photos(con: sqlite3.Connection, task: sqlite3.Row) -> dict:
 
 @web.get("/app/tasks/{task_id}")
 def task_for_checker(request: Request, con: Db, company: Company, task_id: int, error: str = ""):
-    """Проверяющий следит за задачей, принимает фото или возвращает. Исправляет её только сотрудник."""
+    """Проверяющий следит за задачей, принимает фото или возвращает. Исправляет её только пекарня."""
     task = own(con, "task_list", task_id, company["id"])
     point = own(con, "point_list", task["point_id"], company["id"])
     left = con.execute("SELECT COUNT(*) FROM task_list WHERE audit_id=? AND status='review'", (task["audit_id"],)).fetchone()[0]
     return page(request, "task.html", company=company, task=with_overdue(task, point["tz"]), point=point, error=error,
-                people=service.staff(con, company["id"]), left=left, **task_photos(con, task))
-
-
-@web.post("/app/tasks/{task_id}/assign")
-def assign_task(con: Db, company: Company, task_id: int, user_id: Annotated[str, Form()] = ""):
-    task = own(con, "task_list", task_id, company["id"])
-    try:
-        person = service.staff_id(con, company["id"], user_id)
-    except service.ServiceError as error:
-        return refuse(con, f"/app/tasks/{task_id}", error)
-    if person:
-        con.execute("UPDATE tasks SET user_id=? WHERE id=?", (person, task_id))
-    return go(f"/app/tasks/{task_id}" if task["sent_at"] else f"/app/audits/{task['audit_id']}/result")
+                left=left, **task_photos(con, task))
 
 
 @web.post("/app/tasks/{task_id}/accept")
@@ -509,11 +475,11 @@ def reopen_task(con: Db, company: Company, task_id: int, comment: Annotated[str,
     return go(f"/app/audits/{task['audit_id']}/review")
 
 
-# --- сотрудник: видит только отправленные ему замечания ---
+# --- пекарня: видит только отправленные ей замечания ---
 
 def my_task(con: sqlite3.Connection, me: sqlite3.Row, task_id: int) -> sqlite3.Row:
     task = own(con, "task_list", task_id, me["id"])
-    if task["user_id"] != me["user_id"] or not task["sent_at"]:
+    if task["account_id"] != me["user_id"] or not task["sent_at"]:
         raise HTTPException(404)
     return task
 
@@ -525,7 +491,7 @@ def staff_home(request: Request, con: Db, me: Staff):
 
 @web.get("/my/audits/{audit_id}")
 def staff_audit(request: Request, con: Db, me: Staff, audit_id: int):
-    rows = con.execute("SELECT * FROM task_list WHERE audit_id=? AND user_id=? AND sent_at IS NOT NULL ORDER BY due_at, id",
+    rows = con.execute("SELECT * FROM task_list WHERE audit_id=? AND account_id=? AND sent_at IS NOT NULL ORDER BY due_at, id",
                        (audit_id, me["user_id"])).fetchall()
     if not rows:
         raise HTTPException(404)
@@ -542,7 +508,7 @@ def staff_task(request: Request, con: Db, me: Staff, task_id: int, error: str = 
     if task["status"] != task_rules.OPEN:
         return go(f"/my/audits/{task['audit_id']}")
     point = own(con, "point_list", task["point_id"], me["id"])
-    left = con.execute("SELECT COUNT(*) FROM task_list WHERE audit_id=? AND user_id=? AND status='open'",
+    left = con.execute("SELECT COUNT(*) FROM task_list WHERE audit_id=? AND account_id=? AND status='open'",
                        (task["audit_id"], me["user_id"])).fetchone()[0]
     return page(request, "staff_task.html", me=me, task=with_overdue(task, point["tz"]), left=left, error=error,
                 **task_photos(con, task))
@@ -556,7 +522,7 @@ def staff_fixed(con: Db, me: Staff, task_id: int, photo: Annotated[UploadFile | 
         service.submit_task(con, task)
     except (photos.PhotoError, task_rules.TaskError) as error:
         return refuse(con, f"/my/tasks/{task_id}", error)
-    following = con.execute("SELECT id FROM task_list WHERE audit_id=? AND user_id=? AND status='open' ORDER BY due_at, id LIMIT 1",
+    following = con.execute("SELECT id FROM task_list WHERE audit_id=? AND account_id=? AND status='open' ORDER BY due_at, id LIMIT 1",
                             (task["audit_id"], me["user_id"])).fetchone()
     return go(f"/my/tasks/{following['id']}" if following else f"/my/audits/{task['audit_id']}")
 

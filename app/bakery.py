@@ -23,17 +23,17 @@ CHECKLIST = [dict(zip(("section", "question", "points", "need_photo", "critical"
 
 # точка, сколько дней назад проверяли, пункты с ответом «Нет» в каждой проверке
 _POINTS = [
-    ("Пекарня на Лесной", (16, 9), (3, 6), (2, 4, 8)),
+    ("Лесная, 4", (16, 9), (3, 6), (2, 4, 8)),
     ("Мира, 18", (9, 2), (2, 6, 8), (2, 7)),
     ("Вокзальная", (9, 2), (2,), (6,)),
     ("Садовая, 5", (9, 2), (6,), (9,)),
     ("Южный рынок", (9, 2), (8,), ()),
 ]
-READY_CHECKER, READY_STAFF = "anna@pekarni.test", "marina@pekarni.test"
+READY_CHECKER, READY_STAFF = "anna@pekarni.test", "lesnaya-4"
 
 
 def ready_network() -> None:
-    """Заполненная сеть с двумя учётками. Создаётся один раз при запуске, если в настройках есть READY_PASSWORD."""
+    """Заполненная сеть: проверяющий и вход у каждой пекарни. Создаётся один раз при запуске, если в настройках есть READY_PASSWORD."""
     if not config.READY_PASSWORD:
         return
     con = connect()
@@ -47,11 +47,10 @@ def ready_network() -> None:
 
 def _fill(con, password: str) -> None:
     company = insert(con, "companies", name="Наши пекарни", is_demo=1, created_at=utcnow())
-    service.add_user(con, company, "Анна", service.CHECKER, READY_CHECKER, password)
-    marina = service.add_user(con, company, "Марина", service.STAFF, READY_STAFF, password)
+    service.add_checker(con, company, "Анна", READY_CHECKER, password)
     template = service.create_template(con, company, CHECKLIST_NAME, CHECKLIST)
     for name, ages, *history in _POINTS:
-        point = insert(con, "points", company_id=company, name=name, user_id=marina)
+        point = service.add_point(con, company, name, password)
         for days, failed in zip(ages, history):
             _past_audit(con, company, point, template, days, failed)
 
@@ -66,7 +65,7 @@ def _past_audit(con, company: int, point: int, template: int, days: int, failed:
             insert(con, "expiry_reads", audit_item_id=item["id"], product="Сливки 33 %", source="person",
                    use_by=(datetime.now() - timedelta(days=days + 1)).strftime("%Y-%m-%dT23:59"), state="expired",
                    verdict="Просрочено на 1 день", created_at=utcnow())
-    audit = con.execute("SELECT a.*, p.tz, p.user_id FROM audits a JOIN points p ON p.id=a.point_id WHERE a.id=?",
+    audit = con.execute("SELECT a.*, p.tz FROM audits a JOIN points p ON p.id=a.point_id WHERE a.id=?",
                         (audit_id,)).fetchone()
     service.complete(con, audit, service.local_now(audit["tz"]).replace(hour=12) - timedelta(days=days))
     when = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")

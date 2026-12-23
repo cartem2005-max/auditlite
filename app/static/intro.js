@@ -1,10 +1,10 @@
 // Заставка: один раз за вкладку, нажатие её пропускает.
 {
   const main = document.querySelector('main'), intro = document.getElementById('intro'), land = document.querySelector('.land');
-  const END = 2600; // мс, вся заставка
+  const END = 2700; // мс, вся заставка
   const SNAPS = [680, 1120, 1560]; // снимки: просрочка, крошки, плесень
   // Где телефон в эти моменты: время, x, y, наклон, размер. Между точками идёт плавно, без остановок.
-  const PATH = [[0, -60, 700, -12, 1], [680, 82, -198, 4, 1], [1120, -82, 20, -4, 1], [1560, 81, 184, 3, 1], [END, 0, 0, 0, 2]];
+  const PATH = [[0, -60, 700, -12, 1], [680, 82, -198, 4, 1], [1120, -82, 20, -4, 1], [1560, 81, 184, 3, 1], [2020, 0, 0, 0, 1], [END, 0, 0, 0, 2]];
   let seen = false;
   try { seen = sessionStorage.getItem('intro') === '1'; sessionStorage.setItem('intro', '1'); } catch { /* приватный режим */ }
 
@@ -36,9 +36,9 @@
     run(find('.lite')[0], path((x, y, r) => `rotate(${-r}deg) translate(${-x}px, ${-y}px)`));
     // первая страница едет вместе с телефоном и вырастает из его экрана
     const finish = run(land, path((x, y, r, k) => `translate(${x * s}px, ${y * s}px) rotate(${r}deg) scale(${k / 2})`));
-    show(land, 1660, 1880);
+    show(land, 1720, 1980);
     show(find('.dark')[0], 0, 420);
-    show(find('.paper')[0], 2250, 2520);
+    show(find('.paper')[0], 2400, 2640);
 
     SNAPS.forEach((t, i) => {
       const o = ms => (t + ms) / END;
@@ -53,7 +53,7 @@
     // Иначе она готовит эффекты прямо посреди заставки, и та замирает.
     const all = main.getAnimations({ subtree: true });
     all.forEach(a => a.pause());
-    for (const t of [300, 690, 900, 1140, 1580, 1770, 2100, 2400, 2560, 0]) {
+    for (const t of [300, 690, 900, 1140, 1580, 1800, 2020, 2350, 2500, 2660, 0]) {
       all.forEach(a => { a.currentTime = t; });
       await frame();
     }

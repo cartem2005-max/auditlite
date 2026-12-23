@@ -4,12 +4,10 @@ from datetime import date, timedelta
 from app import bakery, config, db
 
 
-def register(client, email="a@example.com"):
+def register(client, email="a@example.com", point="Лесная"):
     page = client.post("/signup", data={"company": "Хлеб", "name": "Анна", "email": email, "password": "12345678"})
     assert page.url.path == "/app/start"
-    client.post("/app/people", data={"name": "Марина", "email": "m-" + email, "password": "87654321"})
-    marina = one("SELECT id FROM users WHERE email=?", "m-" + email)[0]
-    client.post("/app/points", data={"name": "Лесная", "user_id": marina})
+    client.post("/app/points", data={"name": point, "password": "87654321"})
     client.post("/app/templates/bakery")
 
 
@@ -22,6 +20,23 @@ def one(sql, *args):
     con = db.connect()
     try:
         return con.execute(sql, args).fetchone()
+    finally:
+        con.close()
+
+
+def rows(sql, *args):
+    con = db.connect()
+    try:
+        return con.execute(sql, args).fetchall()
+    finally:
+        con.close()
+
+
+def write(sql, *args):
+    con = db.connect()
+    try:
+        con.execute(sql, args)
+        con.commit()
     finally:
         con.close()
 
@@ -52,15 +67,15 @@ def _items(audit_id):
 
 
 def test_two_people_from_check_to_confirmation(new_client, picture):
-    """Проверяющий находит просрочку, сотрудник исправляет в своей учётке, проверяющий подтверждает."""
+    """Проверяющий находит просрочку, пекарня исправляет под своим входом, проверяющий подтверждает."""
     client, staff = new_client(), new_client()
     register(client)
-    page = staff.post("/login", data={"email": "m-a@example.com", "password": "87654321"})
+    page = staff.post("/login", data={"email": "lesnaya", "password": "87654321"})
     assert page.url.path == "/my" and "Всё исправлено" in page.text
 
     base = pass_audit(client, picture, date.today() - timedelta(days=5))
     result = client.post(base + "/finish")
-    assert ">65<" in result.text and "Есть критичное нарушение" in result.text and "Отправить: Марина" in result.text
+    assert ">65<" in result.text and "Есть критичное нарушение" in result.text and "Отправить в пекарню" in result.text
     client.post(base + "/finish")
     assert one("SELECT COUNT(*) FROM tasks")[0] == 2
     assert "Всё исправлено" in staff.get("/my").text and staff.get("/my/tasks/1").status_code == 404  # ещё не отправлено
@@ -121,13 +136,13 @@ def test_strangers_see_nothing(new_client, picture):
     assert new_client().get("/app").url.path == "/login"
 
 
-def test_ready_network_has_two_accounts(new_client, monkeypatch):
-    """Заполненная сеть появляется один раз, в ней проверяющий и сотрудник с обычным входом."""
+def test_ready_network_is_filled(new_client, monkeypatch):
+    """Заполненная сеть появляется один раз, в ней проверяющий и вход у каждой пекарни."""
     monkeypatch.setattr(config, "READY_PASSWORD", "test-password")
     client, staff = new_client(), new_client()
-    assert one("SELECT COUNT(*) FROM users")[0] == 2 and one("SELECT COUNT(*) FROM companies")[0] == 1
+    assert one("SELECT COUNT(*) FROM users")[0] == 6 and one("SELECT COUNT(*) FROM companies")[0] == 1
     page = enter(client, bakery.READY_CHECKER)
-    assert page.url.path == "/app" and page.text.index("Пекарня на Лесной") < page.text.index("Южный рынок")
+    assert page.url.path == "/app" and page.text.index("Лесная, 4") < page.text.index("Южный рынок")
     assert "Просрочено задач: 1" in page.text and client.get("/login?as=staff").url.path == "/app"
     assert enter(staff, bakery.READY_STAFF).url.path == "/my"
     report = one("SELECT report_token FROM audits WHERE score=65")
@@ -144,42 +159,61 @@ def test_first_screen_leads_to_both_entrances(new_client):
     page = client.get("/").text
     assert 'href="/login?as=checker"' in page and 'href="/login?as=staff"' in page and "емо" not in page and "Войти" not in page
     assert "Вход для проверяющего" in client.get("/login?as=checker").text
-    assert "Вход для сотрудника" in client.post("/login?as=staff", data={"email": "x@example.com", "password": "x"}).text
+    assert "Вход для пекарни" in client.post("/login?as=staff", data={"email": "x@example.com", "password": "x"}).text
 
 
 def test_health(new_client):
     assert new_client().get("/health").json() == {"status": "ok"}
 
 
-def test_checker_changes_who_and_when(new_client):
-    client, other = new_client(), new_client()
+def test_checker_changes_due_time(new_client):
+    client = new_client()
     register(client)
-    register(other, "b@example.com")
-    client.post("/app/people", data={"name": "Олег", "email": "o@example.com", "password": "12345678"})
-    oleg, alien = (one("SELECT id FROM users WHERE email=?", e)[0] for e in ("o@example.com", "m-b@example.com"))
     client.post("/app/audits", data={"point_id": 1, "template_id": 1})
-    for data, why in (({"assignee": oleg, "due_at": "2020-01-01T10:00"}, "срок уже прошёл"), ({"assignee": alien}, "Такого сотрудника нет")):
-        page = client.post("/app/audits/1/1", data={"answer": "no", **data})
-        assert why in page.text and one("SELECT answer FROM audit_items WHERE audit_id=1 AND pos=1")[0] is None
-    client.post("/app/audits/1/1", data={"answer": "no", "assignee": oleg, "due_at": "2099-05-04T10:30"})
+    page = client.post("/app/audits/1/1", data={"answer": "no", "due_at": "2020-01-01T10:00"})
+    assert "срок уже прошёл" in page.text and one("SELECT answer FROM audit_items WHERE audit_id=1 AND pos=1")[0] is None
+    client.post("/app/audits/1/1", data={"answer": "no", "due_at": "2099-05-04T10:30"})
     for pos in range(2, 12):
         client.post(f"/app/audits/1/{pos}", data={"answer": "na"})
     client.post("/app/audits/1/finish")
-    assert tuple(one("SELECT user_id, due_at FROM tasks")) == (oleg, "2099-05-04T10:30")
+    assert one("SELECT due_at FROM tasks")[0] == "2099-05-04T10:30"
 
 
-def test_task_without_a_person_is_not_sent(new_client):
-    client = new_client()
+def test_point_without_an_entrance_gets_one(new_client):
+    """Пекарня без входа: замечания не уходят в пустоту, вход можно создать, логин не повторяется."""
+    client, second = new_client(), new_client()
     register(client)
-    client.post("/app/points", data={"name": "Новая"})
-    client.post("/app/audits", data={"point_id": 2, "template_id": 1})
+    register(second, "b@example.com")
+    logins = [r["login"] for r in rows("SELECT login FROM point_list")]
+    assert logins[0] == "lesnaya" and logins[1].startswith("lesnaya-") and len(set(logins)) == 2
+
+    write("UPDATE points SET user_id=NULL WHERE id=1")
+    client.post("/app/audits", data={"point_id": 1, "template_id": 1})
     client.post("/app/audits/1/1", data={"answer": "no"})
     for pos in range(2, 12):
         client.post(f"/app/audits/1/{pos}", data={"answer": "na"})
     client.post("/app/audits/1/finish")
-    assert "Выберите, кто исправит" in client.post("/app/audits/1/send").text
-    client.post("/app/tasks/1/assign", data={"user_id": one("SELECT id FROM users WHERE role='staff'")[0]})
+    assert "нет входа" in client.post("/app/audits/1/send").text
+    assert "Создать вход" in client.get("/app/points/1").text
+    assert "от 8 знаков" in client.post("/app/points/1/password", data={"password": "123"}).text
+    client.post("/app/points/1/password", data={"password": "new-password"})
     assert "Проверка закончена" in client.post("/app/audits/1/send").text
+    login = one("SELECT login FROM point_list WHERE id=1")[0]
+    assert "Осталось исправить: 1 из 1" in enter(new_client(), login, "new-password").text
+
+
+def test_new_password_closes_old_entrances(new_client):
+    """Сотрудник уволился: пароль сменили, и его телефон больше ничего не показывает."""
+    owner, shift, stranger = new_client(), new_client(), new_client()
+    register(owner)
+    register(stranger, "b@example.com")
+    assert enter(shift, "lesnaya", "87654321").url.path == "/my"
+    assert stranger.post("/app/points/1/password", data={"password": "hacked-password"}).status_code == 404
+    assert shift.get("/my").url.path == "/my"
+    owner.post("/app/points/1/password", data={"password": "new-password"})
+    assert shift.get("/my").url.path == "/login"
+    assert "не подходят" in enter(shift, "lesnaya", "87654321").text
+    assert enter(shift, "Lesnaya ", "new-password").url.path == "/my"
 
 
 def test_roles_do_not_mix(new_client, picture, monkeypatch):
@@ -187,16 +221,15 @@ def test_roles_do_not_mix(new_client, picture, monkeypatch):
     monkeypatch.setattr(config, "READY_PASSWORD", "test-password")
     client, stranger = new_client(), new_client()
     enter(client, bakery.READY_CHECKER)
-    client.post("/app/people", data={"name": "Олег", "email": "oleg@example.com", "password": "test-password"})
-    task = one("SELECT * FROM task_list WHERE status='open'")
+    task = one("SELECT * FROM task_list WHERE status='open' AND account_id=(SELECT id FROM users WHERE email='mira-18')")
     assert "снять фото" not in client.get(f"/app/tasks/{task['id']}").text
     assert client.get("/my").url.path == "/app"
     assert "пока нечего" in client.post(f"/app/tasks/{task['id']}/accept").text
 
-    assert enter(client, bakery.READY_STAFF).url.path == "/my"
+    assert enter(client, "mira-18").url.path == "/my"
     assert "снять фото" in client.get(f"/my/tasks/{task['id']}").text
     assert client.get("/app").url.path == client.post(f"/app/tasks/{task['id']}/accept").url.path == "/my"
-    enter(client, "oleg@example.com")
+    enter(client, "vokzalnaya")
     assert client.get(f"/my/tasks/{task['id']}").status_code == 404
     assert client.post(f"/my/tasks/{task['id']}", files=picture).status_code == 404
 
@@ -207,33 +240,19 @@ def test_roles_do_not_mix(new_client, picture, monkeypatch):
 
 
 def test_new_network_is_set_up_step_by_step(new_client):
-    """Регистрация, пекарни, сотрудники, первая проверка. Без пекарен дальше не пускаем."""
+    """Регистрация, пекарни со входом, первая проверка. Без пекарен дальше не пускаем."""
     client = new_client()
     assert 'href="/signup"' in client.get("/").text
     client.post("/signup", data={"company": "Хлеб", "name": "Пётр", "email": "p@example.com", "password": "12345678"})
-    assert client.get("/app").url.path == "/app/start" and client.get("/app/start/people").url.path == "/app/start"
-    assert "Напишите название" in client.post("/app/points", data={"name": " ", "start": "1"}).text
-    for name in ("Лесная", "Садовая"):
-        page = client.post("/app/points", data={"name": name, "start": "1"})
-        assert page.url.path == "/app/start" and name in page.text and "Дальше" in page.text
-
-    worker = {"name": "Оля", "email": "olya@example.com", "password": "87654321", "where": "1", "start": "1"}
-    assert "Такой пекарни нет" in client.post("/app/people", data={**worker, "where": "99"}).text
+    assert client.get("/app").url.path == "/app/start"
+    assert "Напишите название" in client.post("/app/points", data={"name": " ", "password": "87654321", "start": "1"}).text
+    assert "от 8 знаков" in client.post("/app/points", data={"name": "Лесная", "password": "1", "start": "1"}).text
     assert one("SELECT COUNT(*) FROM users WHERE role='staff'")[0] == 0  # ничего не записалось наполовину
-    page = client.post("/app/people", data=worker)
-    assert page.url.path == "/app/start/people" and "Оля" in page.text
-    assert [one("SELECT user_id FROM points WHERE id=?", i)[0] is not None for i in (1, 2)] == [True, False]
+    for name, login in (("Лесная, 4", "lesnaya-4"), ("ул. Щорса 7/1", "ul-schorsa-7-1"), ("«»", "pekarnya")):
+        page = client.post("/app/points", data={"name": name, "password": "87654321", "start": "1"})
+        assert page.url.path == "/app/start" and f"Логин: {login}<" in page.text and "Готово" in page.text
 
     page = client.post("/app/start/done")
     client.post("/app/start/done")
     assert page.url.path == "/app" and "Начните с первой проверки" in page.text
     assert one("SELECT COUNT(*) FROM templates")[0] == 1
-
-
-def test_one_employee_for_all_points_only_in_own_network(new_client):
-    first, second = new_client(), new_client()
-    register(first)
-    register(second, "b@example.com")
-    second.post("/app/people", data={"name": "Олег", "email": "o@example.com", "password": "12345678", "where": "all"})
-    oleg = one("SELECT id FROM users WHERE email='o@example.com'")[0]
-    assert one("SELECT user_id FROM points WHERE id=2")[0] == oleg != one("SELECT user_id FROM points WHERE id=1")[0]

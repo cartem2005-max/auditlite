@@ -4,18 +4,13 @@
 {% macro mark() %}<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11.5A7.5 7.5 0 0 1 10.500 4h11a7.500 7.500 0 0 1 4.500 13.500V26a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-8.500a7.500 7.500 0 0 1-3-6z" fill="currentColor"/></svg>{% endmacro %}
 {% macro steps(who, names, now) %}<div class="role"><b>{{ who }}</b><span>{{ names[now - 1] if now <= names|length else "Готово" }}</span></div><ol class="steps" aria-label="Шаги" style="--k:{{ names|length }}">{% for s in names %}<li class="{{ 'done' if loop.index < now else 'now' if loop.index == now else '' }}">{{ s }}</li>{% endfor %}</ol>{% endmacro %}
 {% macro checker(now) %}{{ steps("Проверяющий", ("Вопросы", "Ответы", "Итог"), now) }}{% endmacro %}
-{% macro staff(now) %}{{ steps("Сотрудник", ("Замечания", "Исправление", "Подтверждение"), now) }}{% endmacro %}
-{% macro setup(now) %}{{ steps("Подключение", ("Сеть", "Пекарни", "Сотрудники"), now) }}{% endmacro %}
-{% macro person(points, start=False) %}{% set free = points|selectattr("user_id", "none")|list %}
-<form method="post" action="{{ url('/app/people') }}">{% if start %}<input type="hidden" name="start" value="1">{% endif %}
-<label>Имя<input name="name" required maxlength="80" autocomplete="off"></label>
-{% if points %}<label>Где работает<select name="where">{% for p in points %}<option value="{{ p.id }}" {{ "selected" if free and p.id == free[0].id }}>{{ p.name }}</option>{% endfor %}{% if points|length > 1 %}<option value="all">Все пекарни</option>{% endif %}<option value="" {{ "selected" if not free }}>Выбрать позже</option></select></label>{% endif %}
-<label>Почта для входа<input name="email" type="email" required autocomplete="off"></label>
-<label>Пароль для входа, от 8 знаков<input name="password" required minlength="8" autocomplete="off"></label>
-<button class="btn sec">Добавить сотрудника</button></form>{% endmacro %}
+{% macro staff(now) %}{{ steps("Пекарня", ("Замечания", "Исправление", "Подтверждение"), now) }}{% endmacro %}
+{% macro setup(now) %}{{ steps("Подключение", ("Сеть", "Пекарни"), now) }}{% endmacro %}
+{% macro bakery() %}<label>Название или адрес<input name="name" required maxlength="80" autocomplete="off"></label>
+<label>Пароль для сотрудников, от 8 знаков<input name="password" required minlength="8" autocomplete="off"></label>{% endmacro %}
 {% macro back(path, text) %}<a class="back" href="{{ url(path) }}">{{ icon("back") }}{{ text }}</a>{% endmacro %}
 {% macro score(value, wide=True) %}{% if value is none %}<h1 style="margin-top:12px">Нет оценки</h1>{% else %}<div class="num">{{ value }}</div><p class="mut">баллов из 100</p><div class="bar"><b style="width:{{ value }}%"></b></div>{% endif %}{% endmacro %}
 {% macro push(path, title, text) %}<a class="push" href="{{ url(path) }}"><span class="mark">{{ mark() }}</span><span><b>{{ title }}</b><small>{{ text }}</small></span>{{ icon("right") }}</a>{% endmacro %}
-{% macro role_name(role) %}{{ "проверяющий" if role == "checker" else "сотрудник" }}{% endmacro %}
+{% macro role_name(role) %}{{ "проверяющий" if role == "checker" else "исправляет замечания" }}{% endmacro %}
 {% macro account(me) %}<div class="acc"><i>{{ me.user_name[0] }}</i><span><b>{{ me.user_name }}</b><small>{{ role_name(me.role) }}</small></span><form method="post" action="{{ url('/logout') }}"><button>Выйти</button></form></div>{% endmacro %}
 {% macro state(t) %}{{ "принято" if t.status == "closed" else "ждёт проверки" if t.status == "review" else "просрочена" if t.overdue else "до " + t.due_at|moment }}{% endmacro %}

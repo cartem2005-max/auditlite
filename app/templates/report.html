@@ -7,7 +7,7 @@
 {% if audit.critical_failed %}<p class="hot">Есть критичное нарушение</p>{% endif %}
 {% if now_score is not none and now_score != audit.score %}<p>С принятыми исправлениями: {{ now_score }}</p>{% endif %}
 <h2>{{ "Задачи" if all else "Замечаний нет" }}</h2>
-{% if all %}<ul class="rows">{% for t in all %}<li class="row">{% if t.overdue %}<i class="dot"></i>{% endif %}<span><b>{{ t.title }}</b><small class="{{ 'hot' if t.overdue else '' }}">{% if t.responsible %}{{ t.responsible }}, {% endif %}{{ ui.state(t) }}</small></span></li>{% endfor %}</ul>{% endif %}
+{% if all %}<ul class="rows">{% for t in all %}<li class="row">{% if t.overdue %}<i class="dot"></i>{% endif %}<span><b>{{ t.title }}</b><small class="{{ 'hot' if t.overdue else '' }}">{{ ui.state(t)|capitalize }}</small></span></li>{% endfor %}</ul>{% endif %}
 <h2>Все пункты</h2>
 <ul class="rows">{% for i in items %}
 <li style="padding:14px 0"><b>{{ i.question }}</b><small>{{ {"yes": "Да", "no": "Нет", "na": "Здесь этого нет"}[i.answer] }}{% if i.answer != "na" %}, {{ i.points if i.answer == "yes" else 0 }} из {{ i.points }}{% endif %}</small>

@@ -14,10 +14,8 @@
 </ul>
 <details><summary>Добавить пекарню</summary>
 <form method="post" action="{{ url('/app/points') }}">
-<label>Название или адрес<input name="name" required maxlength="80"></label>
-<label>Кто исправляет замечания<select name="user_id"><option value="">Выбрать позже</option>{% for u in people %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></label>
+{{ ui.bakery() }}
 <button class="btn sec">Добавить</button></form></details>
-<a class="row" style="min-height:48px;font-weight:500" href="{{ url('/app/people') }}"><span>Сотрудники: {{ people|length }}</span>{{ ui.icon("right") }}</a>
 <div class="grow"></div>
 {% if not templates %}<form method="post" action="{{ url('/app/templates/bakery') }}"><button class="btn">Взять готовый чек-лист</button></form>
 {% elif unfinished %}<a class="btn" href="{{ url('/app/audits/%d/finish' % unfinished.id) }}">Продолжить: {{ unfinished.name }}</a>

@@ -3,8 +3,7 @@
 {% block cls %}deck{% endblock %}
 {% set here = url('/app/audits/%d/%d' % (audit.id, item.pos)) %}
 {% set expiry = item.kind == "expiry" %}
-{% macro task_fields() %}<div class="who"><label for="assignee">Кому</label><select id="assignee" name="assignee">{% if not (item.assignee_id or point.user_id) %}<option value="">Выбрать позже</option>{% endif %}{% for u in people %}<option value="{{ u.id }}" {% if u.id == (item.assignee_id or point.user_id) %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></div>
-<div class="who"><label for="due">Срок</label><input id="due" name="due_at" type="datetime-local" required min="{{ now.strftime('%Y-%m-%dT%H:%M') }}" value="{{ due.strftime('%Y-%m-%dT%H:%M') }}"></div>
+{% macro task_fields() %}<div class="who"><label for="due">Срок</label><input id="due" name="due_at" type="datetime-local" required min="{{ now.strftime('%Y-%m-%dT%H:%M') }}" value="{{ due.strftime('%Y-%m-%dT%H:%M') }}"></div>
 <div class="quick">{% for name, at in quick %}<button type="button" data-due="{{ at.strftime('%Y-%m-%dT%H:%M') }}">{{ name }}</button>{% endfor %}</div>{% endmacro %}
 {% block before %}{{ ui.checker(1) }}
 <div class="top">{% if item.pos > 1 %}{{ ui.back("/app/audits/%d/%d" % (audit.id, item.pos - 1), "Назад") }}{% else %}{{ ui.back("/app/points/%d" % point.id, point.name) }}{% endif %}<span class="mut">{{ item.pos }} из {{ total }}</span></div>{% endblock %}

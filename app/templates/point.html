@@ -3,7 +3,6 @@
 {% block before %}<div class="top">{{ ui.back("/app", "Вся сеть") }}</div>{% endblock %}
 {% block main %}
 <h1>{{ point.name }}</h1>
-{% if point.responsible %}<p class="mut">Отвечает {{ point.responsible }}</p>{% endif %}
 <h2>Задачи</h2>
 <ul class="rows">{% for t in tasks|sort(attribute="due_at") %}
 <li><a class="row" href="{{ url('/app/tasks/%d' % t.id) }}">{% if t.overdue %}<i class="dot"></i>{% endif %}<span><b>{{ t.title }}</b><small class="{{ 'hot' if t.overdue else '' }}">{{ ui.state(t)|capitalize }}</small></span></a></li>
@@ -12,6 +11,11 @@
 <ul class="rows">{% for a in audits %}
 <li><a class="row" href="{{ url('/r/' + a.report_token) }}"><span><b>{{ a.finished_at|day }}</b></span><span class="s">{{ a.score if a.score is not none else "нет" }}</span></a></li>
 {% else %}<li class="row mut">Ещё не проверяли</li>{% endfor %}</ul>
+<h2>Вход для пекарни</h2>
+<div class="fact"><span>Логин</span><b>{{ point.login or "Ещё нет" }}</b></div>
+<details {{ "open" if not point.login }}><summary>{{ "Сменить пароль" if point.login else "Создать вход" }}</summary>
+<form method="post" action="{{ url('/app/points/%d/password' % point.id) }}"><label>Новый пароль, от 8 знаков<input name="password" required minlength="8" autocomplete="off"></label>
+<button class="btn sec">{{ "Сменить" if point.login else "Создать" }}</button></form></details>
 <div class="grow"></div>
 {% for t in templates %}<form method="post" action="{{ url('/app/audits') }}"><input type="hidden" name="point_id" value="{{ point.id }}"><input type="hidden" name="template_id" value="{{ t.id }}">
 <button class="btn" {% if loop.first %}style="margin-top:24px"{% endif %}>{% if templates|length > 1 %}{{ t.name }}{% else %}Начать проверку{% endif %}</button></form>

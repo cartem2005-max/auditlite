@@ -4,7 +4,7 @@
 {% set closed = tasks|selectattr("status", "equalto", "closed")|list %}
 {% block before %}{{ ui.checker(3 if to_send else 4) }}{% endblock %}
 {% block main %}
-{% macro list() %}<ul class="rows">{% for t in tasks %}<li><a class="row" href="{{ url('/app/tasks/%d' % t.id) }}">{% if t.overdue or not t.user_id %}<i class="dot"></i>{% endif %}<span><b>{{ t.title }}</b><small class="{{ 'hot' if t.overdue or not t.user_id else '' }}">{{ t.responsible or "Выберите, кто исправит" }}, {{ ui.state(t) }}</small></span></a></li>{% endfor %}</ul>{% endmacro %}
+{% macro list() %}<ul class="rows">{% for t in tasks %}<li><a class="row" href="{{ url('/app/tasks/%d' % t.id) }}">{% if t.overdue %}<i class="dot"></i>{% endif %}<span><b>{{ t.title }}</b><small class="{{ 'hot' if t.overdue else '' }}">{{ ui.state(t)|capitalize }}</small></span></a></li>{% endfor %}</ul>{% endmacro %}
 {% if to_send %}
 <p class="mut">{{ point.name }}, {{ audit.finished_at|day }}</p>
 {{ ui.score(audit.score) }}
@@ -12,7 +12,7 @@
 <h2>Созданы задачи: {{ tasks|length }}</h2>
 {{ list() }}
 <div class="grow"></div>
-<form method="post" action="{{ url('/app/audits/%d/send' % audit.id) }}"><button class="btn" style="margin-top:20px">Отправить{% if workers %}: {{ workers.values()|join(", ") }}{% endif %}</button></form>
+<form method="post" action="{{ url('/app/audits/%d/send' % audit.id) }}"><button class="btn" style="margin-top:20px">Отправить в пекарню</button></form>
 {% elif tasks and closed|length == tasks|length %}
 <div class="grow"></div>
 <h1 style="font-size:40px">Всё исправлено</h1>
@@ -24,7 +24,7 @@
 {% else %}
 <div class="grow"></div>
 <h1 style="font-size:40px">Проверка закончена</h1>
-<p class="mut" style="margin-top:12px">{{ point.name }}{% if audit.score is not none %}, {{ audit.score }} из 100{% endif %}. {% if tasks %}Замечания отправлены: {{ workers.values()|join(", ") }}. Когда их исправят, вы увидите это на главном экране.{% else %}Замечаний нет.{% endif %}</p>
+<p class="mut" style="margin-top:12px">{{ point.name }}{% if audit.score is not none %}, {{ audit.score }} из 100{% endif %}. {% if tasks %}Замечания отправлены в пекарню. Когда их исправят, вы увидите это на главном экране.{% else %}Замечаний нет.{% endif %}</p>
 {% if tasks %}{{ list() }}{% endif %}
 <div class="grow"></div>
 <a class="btn" style="margin-top:20px" href="{{ url('/app') }}">Готово</a><a class="lnk" href="{{ url('/r/' + audit.report_token) }}">Открыть отчёт</a>

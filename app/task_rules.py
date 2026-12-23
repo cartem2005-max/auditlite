@@ -1,6 +1,6 @@
 """Статусы задачи: open -> review -> closed. Просрочка не хранится, а считается, иначе она врёт.
 
-Сотрудник присылает фото «после», задача ждёт проверяющего. Он принимает её или возвращает.
+Пекарня присылает фото «после», задача ждёт проверяющего. Он принимает её или возвращает.
 """
 from datetime import datetime, time, timedelta
 
@@ -35,7 +35,7 @@ def accept(status: str) -> str:
 
 def reopen(status: str, comment: str) -> str:
     if status == OPEN:
-        raise TaskError("Задача и так у сотрудника")
+        raise TaskError("Задача и так в пекарне")
     if not comment.strip():
         raise TaskError("Напишите, что переделать")
     return OPEN

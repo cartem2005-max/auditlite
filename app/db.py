@@ -34,13 +34,13 @@ CREATE TABLE IF NOT EXISTS audit_items(
   id INTEGER PRIMARY KEY, audit_id INTEGER NOT NULL REFERENCES audits(id) ON DELETE CASCADE,
   pos INTEGER NOT NULL, section TEXT NOT NULL, question TEXT NOT NULL, points INTEGER NOT NULL,
   need_photo INTEGER NOT NULL, critical INTEGER NOT NULL, kind TEXT NOT NULL, task_title TEXT NOT NULL,
-  answer TEXT, comment TEXT NOT NULL DEFAULT '', assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  answer TEXT, comment TEXT NOT NULL DEFAULT '',
   due_at TEXT, UNIQUE(audit_id, pos));
 CREATE TABLE IF NOT EXISTS tasks(
   id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   audit_item_id INTEGER NOT NULL UNIQUE REFERENCES audit_items(id) ON DELETE CASCADE,
   point_id INTEGER NOT NULL REFERENCES points(id) ON DELETE CASCADE, title TEXT NOT NULL,
-  details TEXT NOT NULL DEFAULT '', user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, due_at TEXT NOT NULL,
+  details TEXT NOT NULL DEFAULT '', due_at TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'open', return_comment TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL, closed_at TEXT, photos_before_return INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS photos(
@@ -62,11 +62,13 @@ CREATE TABLE IF NOT EXISTS ai_spent(day TEXT NOT NULL, company_id INTEGER NOT NU
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   type TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(company_id, type));
-CREATE VIEW IF NOT EXISTS point_list AS
-  SELECT p.*, COALESCE(u.name,'') AS responsible FROM points p LEFT JOIN users u ON u.id=p.user_id;
-CREATE VIEW IF NOT EXISTS task_list AS
-  SELECT t.*, COALESCE(u.name,'') AS responsible, i.audit_id, a.sent_at FROM tasks t
-  JOIN audit_items i ON i.id=t.audit_item_id JOIN audits a ON a.id=i.audit_id LEFT JOIN users u ON u.id=t.user_id;
+DROP VIEW IF EXISTS point_list;
+CREATE VIEW point_list AS
+  SELECT p.*, u.email AS login FROM points p LEFT JOIN users u ON u.id=p.user_id;
+DROP VIEW IF EXISTS task_list;
+CREATE VIEW task_list AS
+  SELECT t.*, p.user_id AS account_id, i.audit_id, a.sent_at FROM tasks t JOIN points p ON p.id=t.point_id
+  JOIN audit_items i ON i.id=t.audit_item_id JOIN audits a ON a.id=i.audit_id;
 """
 
 

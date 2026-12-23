@@ -11,6 +11,8 @@ from .expiry import Label
 
 SOURCES = ("ai", "person")
 CHECKER, STAFF = "checker", "staff"
+LATIN = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
+                 "a b v g d e e zh z i y k l m n o p r s t u f h c ch sh sch  y  e yu ya".split(" ")))
 
 
 class ServiceError(ValueError):
@@ -30,15 +32,10 @@ def event(con: sqlite3.Connection, company_id: int, kind: str) -> None:
     con.execute("INSERT OR IGNORE INTO events(company_id,type,created_at) VALUES(?,?,?)", (company_id, kind, utcnow()))
 
 
-# --- люди ---
+# --- входы ---
 
 def add_user(con, company_id: int, name: str, role: str, email: str, password: str) -> int:
-    """У каждого своя учётка: проверяющий находит нарушения, сотрудник их исправляет."""
-    email, name = email.strip().lower(), name.strip()[:80]
-    if not name:
-        raise ServiceError("Напишите имя")
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        raise ServiceError("Проверьте почту")
+    """Проверяющий входит под своей почтой, пекарня под логином, одним на всю смену."""
     if len(password) < 8:
         raise ServiceError("Пароль от 8 знаков")
     if con.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
@@ -47,26 +44,43 @@ def add_user(con, company_id: int, name: str, role: str, email: str, password: s
                   password_hash=security.hash_password(password), created_at=utcnow())
 
 
-def staff(con, company_id: int) -> list[sqlite3.Row]:
-    return con.execute("SELECT * FROM users WHERE company_id=? AND role='staff' ORDER BY id", (company_id,)).fetchall()
+def add_checker(con, company_id: int, name: str, email: str, password: str) -> int:
+    email, name = email.strip().lower(), name.strip()[:80]
+    if not name:
+        raise ServiceError("Напишите имя")
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise ServiceError("Проверьте почту")
+    return add_user(con, company_id, name, CHECKER, email, password)
 
 
-def staff_id(con, company_id: int, value: str) -> int | None:
-    """Пустое значение: пока никому. Человека из чужой сети выбрать нельзя."""
-    if not value:
-        return None
-    if value not in {str(u["id"]) for u in staff(con, company_id)}:
-        raise ServiceError("Такого сотрудника нет")
-    return int(value)
+def make_login(con, name: str) -> str:
+    """«Лесная, 4» превращается в lesnaya-4. Если логин занят, в конце добавляются цифры."""
+    latin = "".join(LATIN.get(letter, letter) for letter in name.lower())
+    base = re.sub(r"[^a-z0-9]+", "-", latin).strip("-")[:24].strip("-") or "pekarnya"
+    login = base
+    while con.execute("SELECT 1 FROM users WHERE email=?", (login,)).fetchone():
+        login = f"{base}-{secrets.randbelow(900) + 100}"
+    return login
 
 
-def put_in_charge(con, company_id: int, user_id: int, where: str) -> None:
-    """Где работает сотрудник: одна пекарня, все сразу («all») или пока нигде."""
-    if where == "all":
-        con.execute("UPDATE points SET user_id=? WHERE company_id=?", (user_id, company_id))
-    elif where:
-        if not con.execute("UPDATE points SET user_id=? WHERE company_id=? AND CAST(id AS TEXT)=?", (user_id, company_id, where)).rowcount:
-            raise ServiceError("Такой пекарни нет")
+def add_point(con, company_id: int, name: str, password: str) -> int:
+    name = name.strip()[:80]
+    if not name:
+        raise ServiceError("Напишите название или адрес")
+    account = add_user(con, company_id, name, STAFF, make_login(con, name), password)
+    return insert(con, "points", company_id=company_id, name=name, user_id=account)
+
+
+def set_point_password(con, point: sqlite3.Row, password: str) -> None:
+    """Новый пароль сразу закрывает старые входы: уволенный сотрудник больше ничего не увидит."""
+    if not point["user_id"]:
+        account = add_user(con, point["company_id"], point["name"], STAFF, make_login(con, point["name"]), password)
+        con.execute("UPDATE points SET user_id=? WHERE id=?", (account, point["id"]))
+        return
+    if len(password) < 8:
+        raise ServiceError("Пароль от 8 знаков")
+    con.execute("UPDATE users SET password_hash=? WHERE id=?", (security.hash_password(password), point["user_id"]))
+    con.execute("DELETE FROM sessions WHERE user_id=?", (point["user_id"],))
 
 
 # --- шаблон ---
@@ -133,8 +147,8 @@ def default_due(con, item: sqlite3.Row, now: datetime) -> datetime:
     return task_rules.due(now, expired_product=bool(expired), critical=bool(item["critical"]))
 
 
-def set_task(con, item: sqlite3.Row, assignee_id: int | None, due_at: str, now: datetime) -> None:
-    """Кому и к какому сроку: проверяющий может поменять то, что предложил сервис."""
+def set_task(con, item: sqlite3.Row, due_at: str, now: datetime) -> None:
+    """К какому сроку: проверяющий может поменять то, что предложил сервис."""
     _editable(con, item)
     due = None
     if due_at:
@@ -144,8 +158,8 @@ def set_task(con, item: sqlite3.Row, assignee_id: int | None, due_at: str, now: 
             raise ServiceError("Срок не похож на дату") from error
         if due <= now:
             raise ServiceError("Этот срок уже прошёл, поставьте другой")
-    con.execute("UPDATE audit_items SET assignee_id=?, due_at=? WHERE id=?",
-                (assignee_id, due.isoformat(timespec="minutes") if due else None, item["id"]))
+    con.execute("UPDATE audit_items SET due_at=? WHERE id=?",
+                (due.isoformat(timespec="minutes") if due else None, item["id"]))
 
 
 def set_answer(con, item: sqlite3.Row, answer: str, comment: str) -> None:
@@ -226,7 +240,7 @@ def _recount(con, item_id: int) -> None:
 
 def finish_audit(con, audit_id: int) -> None:
     """Повторное нажатие ничего не меняет: ни балл, ни задачи."""
-    audit = con.execute("SELECT a.*, p.tz, p.user_id FROM audits a JOIN points p ON p.id=a.point_id WHERE a.id=?",
+    audit = con.execute("SELECT a.*, p.tz FROM audits a JOIN points p ON p.id=a.point_id WHERE a.id=?",
                         (audit_id,)).fetchone()
     if audit["finished_at"]:
         return
@@ -250,7 +264,7 @@ def complete(con, audit: sqlite3.Row, now: datetime) -> None:
         details = "; ".join(f"{e['product']}: {e['verdict'].lower()}" for e in expired) or row["comment"]
         due = task_rules.due(now, expired_product=bool(expired), critical=bool(row["critical"]))
         insert(con, "tasks", company_id=audit["company_id"], audit_item_id=row["id"], point_id=audit["point_id"],
-               title=row["task_title"], details=details, user_id=row["assignee_id"] or audit["user_id"],
+               title=row["task_title"], details=details,
                due_at=row["due_at"] or due.isoformat(timespec="minutes"), created_at=utcnow())
         event(con, audit["company_id"], "first_task")
 
@@ -258,12 +272,11 @@ def complete(con, audit: sqlite3.Row, now: datetime) -> None:
 # --- задача ---
 
 def send(con, audit: sqlite3.Row) -> None:
-    """После отправки замечания появляются в учётке сотрудника. До этого их видит только проверяющий."""
+    """После отправки замечания появляются у пекарни. До этого их видит только проверяющий."""
     if not audit["finished_at"]:
         raise ServiceError("Сначала завершите проверку")
-    lost = con.execute("SELECT title FROM task_list WHERE audit_id=? AND user_id IS NULL", (audit["id"],)).fetchall()
-    if lost:
-        raise ServiceError("Выберите, кто исправит: " + ", ".join(t["title"].lower() for t in lost))
+    if con.execute("SELECT 1 FROM task_list WHERE audit_id=? AND account_id IS NULL", (audit["id"],)).fetchone():
+        raise ServiceError("У этой пекарни нет входа, замечания никто не увидит. Создайте его на странице пекарни")
     con.execute("UPDATE audits SET sent_at=COALESCE(sent_at,?) WHERE id=?", (utcnow(), audit["id"]))
 
 
@@ -315,7 +328,7 @@ def summary(con, company_id: int) -> list[dict]:
         before = last[1]["score"] if len(last) > 1 else None
         critical = bool(last and last[0]["critical_failed"])
         points.append({
-            "id": p["id"], "name": p["name"], "responsible": p["responsible"], "score": score,
+            "id": p["id"], "name": p["name"], "score": score,
             "delta": score - before if score is not None and before is not None else None,
             "open": len(dues), "waiting": waiting, "overdue": sum(d < now for d in dues), "critical": critical,
             "level": scoring.level(score, critical), "audited": last[0]["finished_at"] if last else None})
@@ -328,11 +341,11 @@ def oldest(points: list[dict]) -> dict | None:
     return min(points, key=lambda p: p["audited"] or "", default=None)
 
 
-def in_work(con, company_id: int, user_id: int | None = None) -> list[dict]:
-    """Проверки с замечаниями, свежие сверху. С user_id только те задачи, что поручены этому человеку."""
+def in_work(con, company_id: int, account_id: int | None = None) -> list[dict]:
+    """Проверки с замечаниями, свежие сверху. С account_id только отправленное этой пекарне."""
     rows = con.execute(
         "SELECT a.*, p.name, COUNT(*) AS total, SUM(t.status='open') AS open, SUM(t.status='review') AS review, "
         "SUM(t.status='open' AND t.return_comment<>'') AS returned FROM task_list t JOIN audits a ON a.id=t.audit_id "
-        "JOIN points p ON p.id=a.point_id WHERE a.company_id=? AND (? IS NULL OR (t.user_id=? AND a.sent_at IS NOT NULL)) "
-        "GROUP BY a.id ORDER BY a.finished_at DESC, a.id DESC", (company_id, user_id, user_id))
+        "JOIN points p ON p.id=a.point_id WHERE a.company_id=? AND (? IS NULL OR (p.user_id=? AND a.sent_at IS NOT NULL)) "
+        "GROUP BY a.id ORDER BY a.finished_at DESC, a.id DESC", (company_id, account_id, account_id))
     return [dict(r) for r in rows]

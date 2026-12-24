@@ -236,7 +236,7 @@ def test_huge_request_returns_to_the_same_page(new_client, monkeypatch):
     from app import guard
     client = new_client()
     begin(client)
-    monkeypatch.setattr(guard, "UPLOAD_BYTES", 10)
+    monkeypatch.setattr(guard, "FORM_BYTES", 10)
     host = str(client.base_url)
     page = client.post("/app/audits/1/1", data={"answer": "yes", "comment": "длинно"}, headers={"referer": host + "/app/audits/1/1"})
     assert page.status_code == 413 and 'href="/app/audits/1/1">Вернуться' in page.text

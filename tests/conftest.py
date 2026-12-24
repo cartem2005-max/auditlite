@@ -12,6 +12,7 @@ def new_client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")  # тесты никогда не ходят в сеть
     monkeypatch.setattr(config, "READY_PASSWORD", "")
+    monkeypatch.setattr(config, "FREE_BYTES", 0)  # сколько места на этом компьютере, тестам неважно
     for limit in guard.ALL:
         limit.seen.clear()
     guard.UPLOADS.now.clear()

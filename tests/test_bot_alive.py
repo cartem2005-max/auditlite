@@ -110,7 +110,7 @@ def test_health_without_a_bot_says_nothing_about_it(new_client):
     assert new_client().get("/health").json() == {"status": "ok"}
 
 
-@pytest.mark.parametrize("code, kept", [(400, False), (403, False), (401, True), (404, True), (409, True), (429, True), (500, True)])
+@pytest.mark.parametrize("code, kept", [(400, False), (401, True), (404, True), (409, True), (429, True), (500, True)])
 def test_only_a_refusal_of_the_person_drops_the_message(pair, bot, monkeypatch, code, kept):
     audit(pair[0], no=(3,), send=True)
 
@@ -120,3 +120,18 @@ def test_only_a_refusal_of_the_person_drops_the_message(pair, bot, monkeypatch, 
     monkeypatch.setattr(telegram, "call", refused)
     telegram.deliver()
     assert (one("SELECT sent_at FROM notices WHERE key='sent-1'")[0] is None) == kept
+    assert one("SELECT COUNT(*) FROM telegrams WHERE chat_id=2")[0] == 1
+
+
+def test_bot_stopped_by_the_person_is_unlinked(pair, bot, monkeypatch):
+    """Раньше сообщение считалось отправленным, а пекарня ничего не получала и об этом никто не знал."""
+    audit(pair[0], no=(3,), send=True)
+
+    def stopped(method, **data):
+        raise HTTPError("x", 403, "bot was blocked by the user", {}, None)
+
+    monkeypatch.setattr(telegram, "call", stopped)
+    assert "https://t.me/" not in pair[1].get("/my").text
+    telegram.deliver()
+    assert one("SELECT COUNT(*) FROM telegrams WHERE chat_id=2")[0] == one("SELECT COUNT(*) FROM notices WHERE chat_id=2 AND sent_at IS NULL")[0] == 0
+    assert "https://t.me/" in pair[1].get("/my").text  # снова предлагаем подключить

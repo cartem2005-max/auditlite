@@ -13,5 +13,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose up --build -d
+      - run: echo PROXY_HOPS=1 > .env && docker compose up --build -d
       - run: curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://localhost:8080/health
+      - name: Шестьдесят снимков по 49 мегапикселей разом, памяти 1 ГБ
+        run: |
+          docker compose exec -T web python -c "import sys; from PIL import Image; Image.effect_noise((7000, 7000), 30).convert('RGB').save(sys.stdout.buffer, 'JPEG', quality=30, progressive=True)" > big.jpg
+          python3 tests/crowd.py http://localhost:8080 big.jpg
+          test "$(docker compose exec -T web ls /data/photos | wc -l)" = 60
+      - name: Сервис это пережил
+        if: always()
+        run: |
+          docker compose exec -T web cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events
+          docker inspect -f '{{.RestartCount}} {{.State.OOMKilled}}' "$(docker compose ps -q web)" | tee state
+          grep -qx "0 false" state
+          curl --fail http://localhost:8080/health

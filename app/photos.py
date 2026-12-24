@@ -4,12 +4,13 @@ import secrets
 import shutil
 import sqlite3
 import threading
+from typing import BinaryIO
 
 from PIL import Image, UnidentifiedImageError
 from pillow_heif import register_heif_opener
 
 from . import config
-from .db import insert, lock, utcnow, young
+from .db import day_ago, insert, lock, utcnow, young
 
 register_heif_opener()  # айфон снимает в HEIC
 Image.MAX_IMAGE_PIXELS = 60_000_000
@@ -22,7 +23,7 @@ _way = Image.Transpose
 TURNS = {2: _way.FLIP_LEFT_RIGHT, 3: _way.ROTATE_180, 4: _way.FLIP_TOP_BOTTOM, 5: _way.TRANSPOSE, 6: _way.ROTATE_270,
          7: _way.TRANSVERSE, 8: _way.ROTATE_90}  # как телефон держали при съёмке
 _hands = threading.BoundedSemaphore(1)  # фото разбираем по одному: одно большое занимает до половины памяти
-_line = threading.BoundedSemaphore(12)  # столько могут ждать, остальным сразу отказ, иначе встанут и другие страницы
+_line = threading.BoundedSemaphore(16)  # столько могут ждать, остальным сразу отказ, иначе встанут и другие страницы
 
 
 class PhotoError(ValueError):
@@ -44,9 +45,9 @@ def _turn(image: Image.Image) -> Image.Image:
     return image.transpose(turn) if turn is not None else image
 
 
-def _small(data: bytes) -> Image.Image:
+def _small(data: bytes | BinaryIO) -> Image.Image:
     try:
-        image = Image.open(io.BytesIO(data), formats=FORMATS)
+        image = Image.open(io.BytesIO(data) if isinstance(data, bytes) else data, formats=FORMATS)
         if image.format in ("JPEG", "MPO") and not image.info.get("progressive"):
             image.draft("RGB", (LONG_SIDE, LONG_SIDE))  # такой разворачивается сразу уменьшенным
         if image.width * image.height > (MAX_PICTURE if image.format in ("PNG", "WEBP") else MAX_PIXELS):
@@ -65,23 +66,30 @@ def _small(data: bytes) -> Image.Image:
     return image
 
 
-def save(con: sqlite3.Connection, company_id: int, data: bytes, *, audit_item_id: int | None = None,
+def save(con: sqlite3.Connection, company_id: int, data: bytes | BinaryIO, *, audit_item_id: int | None = None,
          task_id: int | None = None) -> int:
-    if not data:
+    """Присланный файл ждёт очереди на диске и в память попадает, только когда до него дошли руки."""
+    file = io.BytesIO(data) if isinstance(data, bytes) else data
+    size = file.seek(0, io.SEEK_END)
+    if not size:
         raise PhotoError("Фото пустое, снимите ещё раз")
-    if len(data) > config.MAX_PHOTO_BYTES:
+    if size > config.MAX_PHOTO_BYTES:
         raise PhotoError("Фото больше 10 МБ")
     _room(con, company_id, audit_item_id)
     if not _line.acquire(blocking=False):
         raise PhotoError("Сейчас много фото, отправьте ещё раз через минуту")
     try:
         with _hands:
-            image = _small(data)
+            file.seek(0)
+            image = _small(file)
     finally:
         _line.release()
     lock(con)
     _room(con, company_id, audit_item_id)  # пока сжимали, второй телефон мог занять последнее место
+    if con.execute("SELECT 1 FROM audits a JOIN audit_items i ON i.audit_id=a.id WHERE i.id=? AND a.finished_at IS NOT NULL", (audit_item_id,)).fetchone():
+        raise PhotoError("Проверка уже завершена, это фото в неё не попало")
     name = secrets.token_hex(16) + ".jpg"
+    (config.DATA_DIR / "photos").mkdir(exist_ok=True)
     image.save(config.DATA_DIR / "photos" / name, "JPEG", quality=88)
     try:
         return insert(con, "photos", company_id=company_id, filename=name, audit_item_id=audit_item_id,
@@ -108,12 +116,21 @@ def rename(con: sqlite3.Connection, audit_id: int) -> list[str]:
 
 
 def _room(con: sqlite3.Connection, company_id: int, audit_item_id: int | None) -> None:
-    if audit_item_id and con.execute("SELECT COUNT(*) FROM photos WHERE audit_item_id=?",
-                                     (audit_item_id,)).fetchone()[0] >= config.PHOTOS_PER_ITEM:
-        raise PhotoError(f"Хватит {config.PHOTOS_PER_ITEM} фото на один пункт")
+    taken, kind = con.execute("SELECT COUNT(p.id), i.kind FROM audit_items i LEFT JOIN photos p ON p.audit_item_id=i.id WHERE i.id=?", (audit_item_id,)).fetchone()
+    most = config.DATES_PER_ITEM if kind == "expiry" else config.PHOTOS_PER_ITEM  # на витрине продуктов со сроком больше десяти
+    if taken >= most:
+        raise PhotoError(f"Хватит {most} фото на один пункт")
     total, own = con.execute("SELECT COUNT(*), COUNT(CASE WHEN company_id=? THEN 1 END) FROM photos WHERE created_at>=?",
                              (company_id, utcnow()[:10])).fetchone()
-    if total >= config.PHOTOS_TOTAL or own >= min(config.PHOTOS_PER_DAY, config.PHOTOS_NEW if young(con, company_id) else config.PHOTOS_PER_DAY):
+    new = young(con, company_id)
+    others = con.execute("SELECT COUNT(*) FROM photos p JOIN companies c ON c.id=p.company_id WHERE p.created_at>=? AND c.is_demo=0 AND c.created_at>?",
+                         (utcnow()[:10], day_ago())).fetchone()[0] if new else 0
+    if total >= config.PHOTOS_TOTAL or own >= (min(config.PHOTOS_PER_DAY, config.PHOTOS_NEW) if new else config.PHOTOS_PER_DAY) or others >= config.PHOTOS_NEW_TOTAL:
         raise PhotoError("Сегодня фото уже слишком много, продолжите завтра")
-    if shutil.disk_usage(config.DATA_DIR).free < config.FREE_BYTES:
+    if full():
         raise PhotoError("Место для фото закончилось, мы уже знаем")
+
+
+def full() -> bool:
+    """Видно на /health, оттуда об этом узнаёт сторож и пишет владельцу."""
+    return shutil.disk_usage(config.DATA_DIR).free < config.FREE_BYTES

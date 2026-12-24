@@ -16,7 +16,7 @@ document.addEventListener('submit', e => {
   const form = e.target;
   if (form.dataset.sent) return e.preventDefault();
   form.dataset.sent = '1';
-  form.querySelector('.lost')?.remove();
+  form.querySelectorAll('.lost').forEach(l => l.remove());
   if (form.id !== 'answer' || document.querySelector('dialog[open]')) form.querySelectorAll('.btn').forEach(b => b.classList.add('busy'));
   const label = form.querySelector('[data-wait]');
   if (label) { label.dataset.was ??= label.textContent; label.textContent = label.dataset.wait; }
@@ -32,26 +32,34 @@ function ready(form) {
   if (label?.dataset.was) label.textContent = label.dataset.was;
 }
 // Не дошло. Всё набранное и снятое остаётся в форме, под кнопкой видно почему.
+function say(form, text) {
+  form.querySelectorAll('.lost').forEach(l => l.remove());
+  const line = Object.assign(document.createElement('p'), { className: 'lost', textContent: text });
+  line.setAttribute('role', 'alert');
+  (form.querySelector('dialog[open]') || form).append(line);
+  return line;
+}
 function unsent(form, text) {
   ready(form);
   form.dispatchEvent(new Event('unsent'));
-  const line = Object.assign(document.createElement('p'), { className: 'lost', textContent: text });
-  line.setAttribute('role', 'alert');
-  const sheet = form.querySelector('dialog[open]') || form;
+  const line = say(form, text);
   if (form.classList.contains('auto')) {  // снимок уже выбран, второй раз фотографировать не надо
     const again = Object.assign(document.createElement('button'), { className: 'lnk', textContent: 'Отправить ещё раз' });
     line.append(again);
   }
-  sheet.append(line);
 }
 // Форма с фото. Отправляем сами: если связь оборвётся, браузер показал бы свою страницу ошибки и снимок пропал бы.
-async function carry(form, button) {
+async function carry(form, button, turn = 1) {
   const data = new FormData(form), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 120000);
   if (button?.name) data.set(button.name, button.value);
   try {
     const answer = await fetch(form.action, { method: 'POST', body: data, headers: { 'X-Script': '1' }, signal: stop.signal });
     const to = answer.headers.get('X-To');
     if (to) return location.assign(to);
+    if (answer.status === 503 && turn < 8) {  // фото шлют все сразу: повторяем сами, снимок у нас
+      say(form, 'Сервис занят. Подождите немного, отправим сами');
+      return setTimeout(() => carry(form, button, turn + 1), 2000 + Math.random() * 4000);
+    }
     const page = new DOMParser().parseFromString(await answer.text(), 'text/html');
     if (answer.status === 413 || answer.status >= 500) return unsent(form, page.querySelector('main p')?.textContent || OFFLINE);
     document.querySelector('main').replaceWith(page.querySelector('main'));  // пункт или задачу уже удалили

@@ -79,7 +79,7 @@ def unpack(ticket: str | None) -> dict | None:
 
 # --- чей это Telegram ---
 
-def owner(con: sqlite3.Connection, chat_id: int) -> sqlite3.Row | None:
+def owner(con: sqlite3.Connection, chat_id: int | None) -> sqlite3.Row | None:
     return con.execute("SELECT u.* FROM telegrams t JOIN users u ON u.id=t.user_id WHERE t.chat_id=?", (chat_id,)).fetchone()
 
 
@@ -232,8 +232,12 @@ def deliver() -> None:
                 call("sendMessage", chat_id=note["chat_id"], text=note["text"],
                      reply_markup={"inline_keyboard": [[{"text": "Открыть", "web_app": opens(note["path"])}]]})
             except (OSError, HTTPException, ValueError) as error:
-                # остановил бота или удалил чат. А если ответ оборвался на середине, само сообщение Telegram уже принял
-                refused = isinstance(error, HTTPError) and error.code in (400, 403) or isinstance(error, (IncompleteRead, ValueError))
+                if isinstance(error, HTTPError) and error.code == 403:  # остановил бота: отвязываем, и сервис снова предложит подключить
+                    unlink(con, note["chat_id"])
+                    con.commit()
+                    continue
+                # удалил чат. А если ответ оборвался на середине, само сообщение Telegram уже принял
+                refused = isinstance(error, HTTPError) and error.code == 400 or isinstance(error, (IncompleteRead, ValueError))
                 log.warning("Сообщение не ушло в Telegram: %s %s", type(error).__name__, getattr(error, "code", ""))
                 if not refused:
                     later = (datetime.fromisoformat(utcnow()) + timedelta(minutes=1)).isoformat(timespec="seconds")

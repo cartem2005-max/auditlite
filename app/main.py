@@ -7,7 +7,7 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, time, timedelta
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, BinaryIO
 from urllib.parse import quote, unquote, urlsplit
 from zoneinfo import ZoneInfo
 
@@ -25,6 +25,7 @@ from .pictures import picture
 HERE = Path(__file__).parent
 COOKIE = "sid"
 TICKET = "tg"  # кто открыл сервис из бота, пока он вводит пароль
+BACK = "back"  # где человек был, когда его учётку закрыли: после входа вернём туда же
 LEFT = "left"  # контакт из заявки: человек увидит его на следующей странице и заметит опечатку
 SAID = "said"  # почему не получилось: показываем один раз на следующей странице
 POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
@@ -167,8 +168,8 @@ def own_item(con: sqlite3.Connection, audit_id: int, pos: int, company_id: int) 
     return audit, item
 
 
-def read_upload(photo: UploadFile | None) -> bytes:
-    return photo.file.read(config.MAX_PHOTO_BYTES + 1) if photo and photo.filename else b""
+def read_upload(photo: UploadFile | None) -> BinaryIO | bytes:
+    return photo.file if photo and photo.filename and photo.size else b""
 
 
 # --- вход ---
@@ -177,7 +178,8 @@ def read_upload(photo: UploadFile | None) -> bytes:
 def health(con: Db):
     """Бот может лежать, когда сам сервис жив, поэтому его состояние отдельно. Это поле раз в 10 минут читает сторож в n8n."""
     con.execute("SELECT 1")
-    return {"status": "ok"} | ({"telegram": telegram.state.trouble or "ok"} if telegram.enabled() else {})
+    return ({"status": "ok"} | ({"telegram": telegram.state.trouble or "ok"} if telegram.enabled() else {})
+            | ({"disk": "мало места, фото не принимаем"} if photos.full() else {}))
 
 
 @web.get("/")
@@ -226,10 +228,10 @@ def request_save(request: Request, con: Db, after: BackgroundTasks, name: Annota
     busy = not guard.LEAD.hit(guard.visitor(request))
     try:
         if busy:
-            raise service.ServiceError(guard.WAIT)
+            raise service.ServiceError(guard.WAIT_HOUR)
         kept = market.add_lead(con, name, contact, size, agree, source)
     except service.ServiceError as error:
-        return page(request, "request.html", 429 if busy else 400, sizes=market.SIZES, error=str(error), name=name[:80], contact=contact[:80], size=size)
+        return page(request, "request.html", 429 if busy else 400, sizes=market.SIZES, error=str(error), name=name[:80], contact=contact[:80], size=size, agree=agree)
     after.add_task(market.bell.set)  # к этому моменту заявка уже записана
     response = go("/request/done")
     response.set_cookie(LEFT, quote(kept), max_age=600, httponly=True, samesite="lax", secure=config.COOKIE_SECURE, path=config.BASE_PATH or "/")
@@ -283,14 +285,14 @@ def signup(request: Request, con: Db, company: Annotated[str, Form()], name: Ann
     place, busy = guard.visitor(request), False
     try:
         if busy := not guard.SIGNUP_TRY.hit(place):
-            raise service.ServiceError(guard.WAIT)
+            raise service.ServiceError(guard.WAIT_HOUR)
         if not company.strip():
             raise service.ServiceError("Напишите название сети")
         secret = security.hash_password(service.new_password(password))  # до первой записи, иначе остальные ждут базу
         company_id = db.insert(con, "companies", name=company.strip()[:80], created_at=db.utcnow())
         user_id = service.add_checker(con, company_id, name, email, password, secret)
         if busy := not guard.SIGNUP.hit(place):
-            raise service.ServiceError(guard.WAIT)
+            raise service.ServiceError(guard.WAIT_HOUR)
     except service.ServiceError as error:
         con.rollback()
         return page(request, "auth.html", 429 if busy else 400, mode="signup", error=str(error), email=email, company_name=company, name=name)
@@ -311,7 +313,7 @@ def login_form(request: Request, con: Db, error: Said, role: Role = ""):
 def login(request: Request, con: Db, email: Annotated[str, Form()], password: Annotated[str, Form()], role: Role = ""):
     typed = email.strip().lower()
     email, place = service.typed_login(email), guard.visitor(request)
-    if not guard.login_allowed(email, place):
+    if not guard.login_allowed(email, place, email in (bakery.READY_CHECKER, bakery.READY_STAFF)):
         return page(request, "auth.html", 429, mode="login", role=role, error=guard.WAIT, email=email)
     user = con.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
     secret = user["password_hash"] if user else security.NOBODY
@@ -322,7 +324,9 @@ def login(request: Request, con: Db, email: Annotated[str, Form()], password: An
             error = "Не подходит. Вместо названия наберите логин латинскими буквами, его даёт управляющий"
         return page(request, "auth.html", 400, mode="login", role=role, error=error, email=email)
     guard.login_done(email, place)
-    return signed_in(con, user["id"], user["role"], "/tg/connect" if ticket_of(request) else "")
+    response = signed_in(con, user["id"], user["role"], "/tg/connect" if ticket_of(request) else inside(request.cookies.get(BACK, ""), user["role"]))
+    response.delete_cookie(BACK, path=config.BASE_PATH or "/")
+    return response
 
 
 @web.post("/logout")
@@ -913,7 +917,7 @@ def my_task(con: sqlite3.Connection, me: sqlite3.Row, task_id: int) -> sqlite3.R
 @web.get("/my")
 def staff_home(request: Request, con: Db, me: Staff, error: Said):
     return page(request, "staff_home.html", me=me, error=error, audits=service.in_work(con, me["id"], me["user_id"]),
-                bot="" if security.session_chat(con, request.cookies.get(COOKIE)) else telegram.bot_link())
+                bot="" if telegram.owner(con, security.session_chat(con, request.cookies.get(COOKIE))) else telegram.bot_link())
 
 
 @web.get("/my/audits/{audit_id}")
@@ -982,7 +986,13 @@ def photo_file(con: Db, filename: str):
 
 @app.exception_handler(GoTo)
 def go_to(request: Request, place: GoTo):
-    return go(str(place), place.lost if request.method == "POST" else "")
+    if request.method != "POST":
+        return go(str(place))
+    response = go(str(place), place.lost)
+    if str(place) == "/login" and (back := came_from(request)):
+        response.set_cookie(BACK, back.removeprefix(config.BASE_PATH), max_age=600, httponly=True, samesite="lax",
+                            secure=config.COOKIE_SECURE, path=config.BASE_PATH or "/")
+    return response
 
 
 def came_from(request: Request) -> str:

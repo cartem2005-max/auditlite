@@ -16,6 +16,7 @@ FORM_BYTES = 64 * 1024  # вход, регистрация, заявка
 UPLOAD_BYTES = config.MAX_PHOTO_BYTES + 2 * 1024 * 1024  # запас, чтобы на фото чуть больше 10 МБ ответить словами
 CROWD = "Сейчас отправляют слишком много фото, попробуйте ещё раз через минуту"
 WAIT = "Слишком много попыток. Подождите 15 минут и попробуйте снова"
+WAIT_HOUR = "Слишком много попыток. Попробуйте через час"
 
 
 class Limit:
@@ -101,10 +102,11 @@ def visitor(request: Request) -> str:
     return address
 
 
-def login_allowed(login: str, place: str) -> bool:
-    """Кто-то чужой может нарочно исчерпать общий счётчик логина, поэтому знакомый адрес пускаем и тогда."""
+def login_allowed(login: str, place: str, shared: bool = False) -> bool:
+    """Кто-то чужой может нарочно исчерпать общий счётчик логина, поэтому знакомый адрес пускаем и тогда.
+    Логин готовой сети известен всем, её общим счётчиком закрыл бы любой."""
     here = f"{login}|{place}"
-    return LOGIN_PLACE.hit(place) and LOGIN_HERE.hit(here) and (LOGIN_EVERYWHERE.hit(login) or LOGIN_KNOWN.has(here))
+    return LOGIN_PLACE.hit(place) and LOGIN_HERE.hit(here) and (shared or LOGIN_EVERYWHERE.hit(login) or LOGIN_KNOWN.has(here))
 
 
 def login_done(login: str, place: str) -> None:
@@ -126,7 +128,8 @@ def refusal(request: Request) -> tuple[int, str] | None:
     if not size.isdigit() or "transfer-encoding" in request.headers:  # с двумя сразу размер в заголовке ничего не значит
         return 411, "Обновите страницу и попробуйте снова"
     small = request.url.path.removeprefix(config.BASE_PATH) in ("/login", "/signup", "/request", "/step")
-    if int(size) > (FORM_BYTES if small else UPLOAD_BYTES):
+    photo = request.headers.get("content-type", "").startswith("multipart/form-data")  # остальное целиком ложится в память
+    if int(size) > (UPLOAD_BYTES if photo and not small else FORM_BYTES):
         return 413, "Слишком большой файл. Фото до 10 МБ"
     return None
 

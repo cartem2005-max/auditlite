@@ -68,6 +68,8 @@ def clean_contact(text: str) -> str:
         if (10 if "+" in text else 11) <= len(digits) <= 15 and digits[0] not in "078":
             return "+" + digits
         raise ServiceError("Проверьте контакт. В номере не хватает цифры или есть лишняя")
+    if re.fullmatch(r"[A-Za-z]\w{4,31}", text, re.ASCII):  # сами собаку не ставим: так пишут и просто имя
+        raise ServiceError("Похоже на ник. Поставьте перед ним @, например @marina_hleb")
     raise ServiceError("Проверьте контакт. Подойдёт телефон с кодом, ник в Telegram вида @nik или почта")
 
 

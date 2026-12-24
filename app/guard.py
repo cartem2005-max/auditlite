@@ -2,6 +2,7 @@
 
 Счётчики лежат в памяти: сервис работает одним процессом, адреса людей в базу не попадают.
 """
+import asyncio
 import threading
 import time
 from collections import deque
@@ -16,6 +17,7 @@ FORM_BYTES = 64 * 1024  # вход, регистрация, заявка
 UPLOAD_BYTES = config.MAX_PHOTO_BYTES + 2 * 1024 * 1024  # запас, чтобы на фото чуть больше 10 МБ ответить словами
 CROWD = "Сейчас отправляют слишком много фото, попробуйте ещё раз через минуту"
 WAIT = "Слишком много попыток. Подождите 15 минут и попробуйте снова"
+LOST = "Связь пропала на полпути, попробуйте ещё раз"
 WAIT_HOUR = "Слишком много попыток. Попробуйте через час"
 
 
@@ -77,6 +79,7 @@ class Crowd:
 
 UPLOADS = Crowd(16, 6)  # всего и с одного адреса
 PATIENCE = 15  # секунд ждём свободного места, прежде чем отказать
+SILENCE, SENDING = 20, 120  # секунд ждём следующий кусок и всю отправку целиком, дольше и страница не ждёт
 LOGIN_HERE = Limit(8, 900)  # один логин с одного адреса
 LOGIN_PLACE = Limit(40, 900)  # один адрес, любые логины
 LOGIN_EVERYWHERE = Limit(300, 3600)  # один логин со всех адресов сразу
@@ -133,6 +136,33 @@ def refusal(request: Request) -> tuple[int, str] | None:
     if int(size) > (UPLOAD_BYTES if photo and not small else FORM_BYTES):
         return 413, "Слишком большой файл. Фото до 10 МБ"
     return None
+
+
+class Hurry:
+    """Телефон начал слать фото и пропал со связи. Без этого срока он держал бы место, пока сервис не перезапустят."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        until = whole = None
+
+        async def hurried():
+            nonlocal until, whole
+            if whole:  # тело уже пришло, дальше сервис просто слушает, не ушёл ли человек
+                return await receive()
+            until = until or time.monotonic() + SENDING
+            try:
+                message = await asyncio.wait_for(receive(), min(SILENCE, max(until - time.monotonic(), 0)))
+            except TimeoutError:
+                scope["lost"] = True
+                return {"type": "http.disconnect"}
+            whole = not message.get("more_body")
+            return message
+
+        await self.app(scope, hurried, send)
 
 
 def heavy(request: Request) -> bool:

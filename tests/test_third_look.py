@@ -91,6 +91,43 @@ def test_refusal_reaches_the_sender_of_a_big_file(live, monkeypatch, size, code,
     line.close()
 
 
+def half(port: int, chunks: list, pause: float) -> tuple[int, str]:
+    """Обещаем большой файл, шлём кусками и смотрим, что ответят."""
+    line = HTTPConnection("127.0.0.1", port, timeout=20)
+    line.putrequest("POST", "/app/audits/1/1/photo")
+    line.putheader("Content-Type", "multipart/form-data; boundary=x")
+    line.putheader("Content-Length", "300000")
+    line.endheaders()
+    for chunk in chunks:
+        line.send(chunk)
+        time.sleep(pause)
+    answer = line.getresponse()
+    said = answer.status, answer.read().decode()
+    line.close()
+    return said
+
+
+def test_lost_phone_frees_its_place(live, monkeypatch):
+    """Шестнадцать пропавших телефонов занимали очередь, и фото не принимали ни у кого."""
+    monkeypatch.setattr(guard, "SILENCE", .3)
+    code, said = half(live, [b"--x\r\n"], 0)
+    assert code == 503 and "Связь пропала" in said and guard.UPLOADS.now == {}
+
+
+def test_endless_sending_has_an_end(live, monkeypatch):
+    monkeypatch.setattr(guard, "SENDING", .5)
+    code, said = half(live, [b"0" * 1000] * 10, .1)
+    assert code == 503 and "Связь пропала" in said and guard.UPLOADS.now == {}
+
+
+def test_slow_phone_is_not_a_lost_one(live, monkeypatch):
+    monkeypatch.setattr(guard, "SILENCE", 1)
+    start, end = b'--x\r\nContent-Disposition: form-data; name="photo"; filename="a.jpg"\r\n\r\n', b"\r\n--x--\r\n"
+    body = start + b"0" * (300_000 - len(start + end)) + end
+    code, _ = half(live, [body[n:n + 30_000] for n in range(0, 300_000, 30_000)], .15)
+    assert code == 303  # дошло целиком, и того, кто не вошёл, отправили на вход
+
+
 def test_the_longest_text_fits_a_form():
     assert len(urlencode({"about": "🥐" * drafter.MAX_ABOUT})) < guard.FORM_BYTES / 2
 

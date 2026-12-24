@@ -1071,9 +1071,15 @@ async def safe_headers(request: Request, call_next):
         await swallow(request)
         return locked(request, sorry(request, 503, guard.CROWD))
     try:
-        return locked(request, to_script(request, await call_next(request)))
+        response = await call_next(request)
+        if "lost" in request.scope:  # фото осталось на странице, получив 503, она отправит его ещё раз
+            response = sorry(request, 503, guard.LOST)
+        return locked(request, to_script(request, response))
     finally:
         guard.UPLOADS.leave(place)
+
+
+app.add_middleware(guard.Hurry)
 
 
 def to_script(request: Request, response: Response) -> Response:

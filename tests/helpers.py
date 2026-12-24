@@ -87,7 +87,8 @@ def fill(audit_id: int, no=(), na=()):
     for item in con.execute("SELECT id, pos, need_photo FROM audit_items WHERE audit_id=?", (audit_id,)).fetchall():
         answer = "no" if item["pos"] in no else "na" if item["pos"] in na else "yes"
         con.execute("UPDATE audit_items SET answer=? WHERE id=?", (answer, item["id"]))
-        if item["need_photo"] and answer != "na":
+        shot = con.execute("SELECT 1 FROM photos WHERE audit_item_id=?", (item["id"],)).fetchone()
+        if item["need_photo"] and answer != "na" and not shot:
             db.insert(con, "photos", company_id=company, filename=f"net-fajla-{item['id']}.jpg", audit_item_id=item["id"],
                       created_at="2000-01-01")
     con.commit()

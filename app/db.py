@@ -22,11 +22,11 @@ CREATE TABLE IF NOT EXISTS templates(
   id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS template_items(
-  id INTEGER PRIMARY KEY, template_id INTEGER NOT NULL REFERENCES templates(id) ON DELETE CASCADE,
+  id INTEGER PRIMARY KEY AUTOINCREMENT, template_id INTEGER NOT NULL REFERENCES templates(id) ON DELETE CASCADE,
   pos INTEGER NOT NULL, section TEXT NOT NULL, question TEXT NOT NULL, points INTEGER NOT NULL,
   need_photo INTEGER NOT NULL, critical INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT 'plain', task_title TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audits(
-  id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   point_id INTEGER NOT NULL REFERENCES points(id) ON DELETE CASCADE, template_name TEXT NOT NULL,
   started_at TEXT NOT NULL, finished_at TEXT, sent_at TEXT, score INTEGER, critical_failed INTEGER NOT NULL DEFAULT 0,
   report_token TEXT NOT NULL UNIQUE);
@@ -44,11 +44,11 @@ CREATE TABLE IF NOT EXISTS tasks(
   status TEXT NOT NULL DEFAULT 'open', return_comment TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL, closed_at TEXT, photos_before_return INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS photos(
-  id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   filename TEXT NOT NULL UNIQUE, audit_item_id INTEGER REFERENCES audit_items(id) ON DELETE CASCADE,
   task_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS expiry_reads(
-  id INTEGER PRIMARY KEY, audit_item_id INTEGER NOT NULL REFERENCES audit_items(id) ON DELETE CASCADE,
+  id INTEGER PRIMARY KEY AUTOINCREMENT, audit_item_id INTEGER NOT NULL REFERENCES audit_items(id) ON DELETE CASCADE,
   photo_id INTEGER REFERENCES photos(id) ON DELETE SET NULL, product TEXT NOT NULL,
   source TEXT NOT NULL, use_by TEXT NOT NULL, state TEXT NOT NULL, verdict TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ai_reads(
@@ -91,6 +91,9 @@ CREATE VIEW task_list AS
 ADDED = (("template_items", "key", "TEXT NOT NULL DEFAULT ''"), ("templates", "about", "TEXT NOT NULL DEFAULT ''"),
          ("templates", "features", "TEXT NOT NULL DEFAULT '{}'"), ("templates", "missing", "TEXT NOT NULL DEFAULT '[]'"), ("sessions", "chat_id", "INTEGER"))
 
+# Их строки удаляют. Номер удалённой второй раз не выдаём, иначе старая вкладка запишет ответ в чужую проверку
+COUNTED = ("audits", "template_items", "photos", "expiry_reads")
+
 
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -112,15 +115,31 @@ def connect() -> sqlite3.Connection:
     return con
 
 
+def _count_on(con: sqlite3.Connection) -> None:
+    """База, созданная раньше: переносим эти таблицы в такие же, где номера только растут. Поменять на месте SQLite не умеет."""
+    for table in COUNTED:
+        made = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
+        if not made or "AUTOINCREMENT" in made["sql"]:
+            continue
+        fields = made["sql"][made["sql"].index("("):].replace("INTEGER PRIMARY KEY", "INTEGER PRIMARY KEY AUTOINCREMENT", 1)
+        con.executescript(f"""PRAGMA foreign_keys=OFF; BEGIN IMMEDIATE;
+            DROP VIEW IF EXISTS point_list; DROP VIEW IF EXISTS task_list;
+            CREATE TABLE {table}_new{fields}; INSERT INTO {table}_new SELECT * FROM {table};
+            DROP TABLE {table}; ALTER TABLE {table}_new RENAME TO {table}; COMMIT; PRAGMA foreign_keys=ON;""")
+
+
 def init() -> None:
     (config.DATA_DIR / "photos").mkdir(parents=True, exist_ok=True)
     con = connect()
-    con.execute("PRAGMA journal_mode=WAL")
-    con.executescript(SCHEMA)
-    for table, column, kind in ADDED:
-        if column not in {row["name"] for row in con.execute(f"PRAGMA table_info({table})")}:
-            con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
-    con.close()
+    try:
+        con.execute("PRAGMA journal_mode=WAL")
+        _count_on(con)
+        con.executescript(SCHEMA)
+        for table, column, kind in ADDED:
+            if column not in {row["name"] for row in con.execute(f"PRAGMA table_info({table})")}:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+    finally:
+        con.close()
 
 
 def get_db() -> Iterator[sqlite3.Connection]:

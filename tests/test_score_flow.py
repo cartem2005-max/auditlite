@@ -133,10 +133,10 @@ def test_second_send_from_the_bakery_replaces_the_photo(two_dangers):
 def test_returned_expired_product_is_still_due_today(new_client, picture, clock):
     client = owner_of(new_client)
     audit_id = start(client)
+    client.post(f"/app/audits/{audit_id}/4/photo", files=picture)
     client.post(f"/app/audits/{audit_id}/4/expiry", data={"use_by": "2026-12-20"})
     for item in rows("SELECT pos FROM audit_items WHERE pos!=4"):
         write("UPDATE audit_items SET answer='na' WHERE pos=?", item["pos"])
-    client.post(f"/app/audits/{audit_id}/4/photo", files=picture)
     client.post(f"/app/audits/{audit_id}/finish")
     client.post(f"/app/audits/{audit_id}/send")
     assert one("SELECT due_at FROM tasks")[0] == "2026-12-23T20:00"
@@ -155,10 +155,10 @@ def test_returned_expired_product_is_still_due_today(new_client, picture, clock)
 def test_finished_audit_cannot_be_changed(new_client, picture, path, data):
     client = owner_of(new_client)
     audit_id = start(client)
-    client.post(f"/app/audits/{audit_id}/4/expiry", data={"use_by": "2099-01-01"})  # слишком далеко, не записывается
-    client.post(f"/app/audits/{audit_id}/4/expiry", data={"use_by": "2027-01-20"})
     client.post(f"/app/audits/{audit_id}/2/photo", files=picture)
     client.post(f"/app/audits/{audit_id}/4/photo", files=picture)
+    client.post(f"/app/audits/{audit_id}/4/expiry", data={"use_by": "2099-01-01"})  # слишком далеко, не записывается
+    client.post(f"/app/audits/{audit_id}/4/expiry", data={"use_by": "2027-01-20"})
     for item in rows("SELECT pos, need_photo, id, answer FROM audit_items"):
         if not item["answer"]:
             write("UPDATE audit_items SET answer='na' WHERE id=?", item["id"])

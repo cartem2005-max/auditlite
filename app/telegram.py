@@ -9,6 +9,7 @@ import threading
 import time
 import urllib.request
 from datetime import datetime, timedelta
+from http.client import HTTPException, IncompleteRead
 from urllib.error import HTTPError
 from urllib.parse import parse_qsl, quote
 
@@ -21,6 +22,8 @@ TICK = 3  # как часто смотрим, не пора ли что-то о�
 LATE = 60  # как часто ищем просроченное
 PHOTOS_WAIT = 45  # пекарня закрывает замечания подряд: ждём и пишем проверяющему один раз
 SHOWN = 5  # замечаний в одном сообщении
+WATCH = 300  # как часто спрашиваем Telegram, доходят ли до бота сообщения людей
+STUCK = 15  # минут: столько сообщение может ждать отправки, дальше это поломка
 
 
 def enabled() -> bool:
@@ -98,7 +101,7 @@ def bot_link() -> str:
 
 
 def offer(con: sqlite3.Connection, user_id: int) -> str:
-    """Ссылка на бота для тех, кто его ещё не подключил."""
+    """Ссылка на бота для проверяющего, пока он его не подключил. Под входом пекарни ходит вся смена, там смотрим на каждый телефон."""
     return "" if con.execute("SELECT 1 FROM telegrams WHERE user_id=?", (user_id,)).fetchone() else bot_link()
 
 
@@ -190,6 +193,7 @@ def returned(con: sqlite3.Connection, task_id: int) -> None:
     task = con.execute("SELECT * FROM task_list WHERE id=?", (task_id,)).fetchone()
     point = _point(con, task["point_id"])
     seen(con, task)
+    con.execute("DELETE FROM notices WHERE key=? AND sent_at IS NULL", (f"done-{task['audit_id']}",))  # приняли и тут же передумали
     put(con, [point["user_id"]], f"back-{task_id}",
         f"{point['name']}. Замечание вернули\n• {task['title']}, {until(task['due_at'], service.local_now(point['tz']))}\nПричина: {task['return_comment']}",
         f"/my/tasks/{task_id}")
@@ -227,8 +231,9 @@ def deliver() -> None:
             try:
                 call("sendMessage", chat_id=note["chat_id"], text=note["text"],
                      reply_markup={"inline_keyboard": [[{"text": "Открыть", "web_app": opens(note["path"])}]]})
-            except OSError as error:
-                refused = isinstance(error, HTTPError) and 400 <= error.code < 500 and error.code != 429  # остановил бота или удалил чат
+            except (OSError, HTTPException, ValueError) as error:
+                # остановил бота или удалил чат. А если ответ оборвался на середине, само сообщение Telegram уже принял
+                refused = isinstance(error, HTTPError) and error.code in (400, 403) or isinstance(error, (IncompleteRead, ValueError))
                 log.warning("Сообщение не ушло в Telegram: %s %s", type(error).__name__, getattr(error, "code", ""))
                 if not refused:
                     later = (datetime.fromisoformat(utcnow()) + timedelta(minutes=1)).isoformat(timespec="seconds")
@@ -257,14 +262,60 @@ def set_button() -> bool:
     """Кнопку «Открыть» внизу чата сервис ставит сам."""
     try:
         call("setChatMenuButton", menu_button={"type": "web_app", "text": "Открыть", "web_app": opens()})
-    except OSError as error:
+    except (OSError, HTTPException, ValueError) as error:
         log.warning("Кнопка в боте не поставилась: %s", type(error).__name__)
         return False
     return True
 
 
+# --- жив ли бот ---
+
+class State:
+    """Людям отвечает n8n. Если он упал, написать об этом сам он не сможет, поэтому смотрим отсюда."""
+    def __init__(self):
+        self.trouble = ""  # пусто: всё работает
+        self.told = False
+
+
+state = State()
+
+
+def trouble(con: sqlite3.Connection) -> str:
+    """Что с ботом не так. Адреса и токена в этих словах быть не должно: их видно на /health."""
+    try:
+        info = call("getWebhookInfo")["result"]
+    except HTTPError as error:
+        return "Telegram не принимает токен" if error.code in (401, 404) else f"Telegram отвечает ошибкой {error.code}"
+    except (OSError, HTTPException, ValueError):
+        return "Telegram не отвечает"
+    if not info.get("url"):
+        return "бот не подключён к n8n, на сообщения людей никто не отвечает"
+    if info.get("pending_update_count") and time.time() - info.get("last_error_date", 0) < 3 * WATCH:
+        return f"сообщения людей не доходят до n8n, ждут: {info['pending_update_count']}"
+    old = (datetime.fromisoformat(utcnow()) - timedelta(minutes=STUCK)).isoformat(timespec="seconds")
+    stuck = con.execute("SELECT COUNT(*) FROM notices WHERE sent_at IS NULL AND created_at<?", (old,)).fetchone()[0]
+    return f"не отправляются сообщения о задачах: {stuck}" if stuck else ""
+
+
+def watch() -> None:
+    """Один промах бывает и сам проходит. Со второго подряд пишем владельцу, потом ещё раз, когда починилось."""
+    con = connect()
+    try:
+        was, state.trouble = state.trouble, trouble(con)
+    finally:
+        con.close()
+    broken = bool(state.trouble)
+    if broken:
+        log.warning("Бот: %s", state.trouble)
+    if broken == state.told or broken and not was:
+        return
+    if config.TG_CHAT_ID:
+        call("sendMessage", chat_id=config.TG_CHAT_ID, text=f"Бот сломался: {state.trouble}" if broken else "Бот снова работает")
+    state.told = broken
+
+
 def postman(stop: threading.Event) -> None:
-    button, looked = False, None
+    button, looked, watched = False, None, None
     while not stop.is_set():
         try:
             if looked is None or time.monotonic() - looked > LATE:
@@ -272,6 +323,9 @@ def postman(stop: threading.Event) -> None:
                 button = button or set_button()
                 look()
             deliver()
+            if watched is None or time.monotonic() - watched > WATCH:
+                watched = time.monotonic()
+                watch()
         except Exception as error:  # noqa: BLE001 в тексте ошибки может быть адрес с токеном, поэтому пишем только её вид
             log.warning("Telegram: %s", type(error).__name__)
         stop.wait(TICK)

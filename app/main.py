@@ -64,6 +64,7 @@ async def lifespan(_: FastAPI):
     stop = threading.Event()
     threading.Thread(target=backup.every_day, args=(stop,), daemon=True).start()
     threading.Thread(target=market.postman, args=(stop,), daemon=True).start()
+    threading.Thread(target=bakery.every_hour, args=(stop,), daemon=True).start()
     if telegram.enabled():
         threading.Thread(target=telegram.postman, args=(stop,), daemon=True).start()
     yield
@@ -139,7 +140,7 @@ def go(path: str, error: str = "") -> RedirectResponse:
 def refuse(con: sqlite3.Connection, path: str, error: Exception) -> RedirectResponse:
     """Действие не удалось: отменяем всё, что успели записать, и показываем причину."""
     con.rollback()
-    return go(path, str(error))
+    return go("/app" if isinstance(error, service.Gone) else path, str(error))
 
 
 def signed_in(con: sqlite3.Connection, user_id: int, role: str, path: str = "", chat_id: int | None = None) -> RedirectResponse:
@@ -173,8 +174,9 @@ def read_upload(photo: UploadFile | None) -> bytes:
 
 @web.get("/health")
 def health(con: Db):
+    """Бот может лежать, когда сам сервис жив, поэтому его состояние отдельно. Это поле раз в 10 минут читает сторож в n8n."""
     con.execute("SELECT 1")
-    return {"status": "ok"}
+    return {"status": "ok"} | ({"telegram": telegram.state.trouble or "ok"} if telegram.enabled() else {})
 
 
 @web.get("/")
@@ -259,7 +261,7 @@ def numbers(request: Request, con: Db):
         if secrets.compare_digest(password, config.NUMBERS_PASSWORD.encode()):
             guard.NUMBERS.forget(place)
             return page(request, "numbers.html", **market.numbers(con))
-    return Response("Нужен пароль", 401, {"WWW-Authenticate": 'Basic realm="numbers", charset="UTF-8"'})
+    return Response("Нужен пароль", 401, {"WWW-Authenticate": 'Basic realm="numbers", charset="UTF-8"'}, "text/plain")
 
 
 @web.get("/signup")
@@ -509,17 +511,23 @@ def checklist_page(request: Request, con: Db, company: Company, error: Said):
 
 @web.get(LIST + "/about")
 def about_page(request: Request, con: Db, company: Company, error: Said):
+    return show_about(request, con, company, error)
+
+
+def show_about(request: Request, con: sqlite3.Connection, company: sqlite3.Row, error: str, typed: str | None = None, status: int = 200) -> HTMLResponse:
     template = checklist.find(con, company["id"], "draft") or checklist.find(con, company["id"], "ready")
     first = not con.execute("SELECT 1 FROM audits WHERE company_id=?", (company["id"],)).fetchone() and not (template and template["about"])
-    return page(request, "about.html", company=company, about=template["about"] if template else "", first=first, limit=drafter.MAX_ABOUT, error=error)
+    about = typed if typed is not None else template["about"] if template else ""
+    return page(request, "about.html", status, company=company, about=about, first=first, limit=drafter.MAX_ABOUT, error=error)
 
 
 @web.post(LIST + "/about")
-def tell_about(con: Db, company: Company, about: Annotated[str, Form()] = ""):
+def tell_about(request: Request, con: Db, company: Company, about: Annotated[str, Form()] = ""):
     try:
         trouble = checklist.describe(con, company["id"], about)
-    except service.ServiceError as error:
-        return refuse(con, LIST + "/about", error)
+    except service.ServiceError as error:  # набранное возвращаем на место
+        con.rollback()
+        return show_about(request, con, company, str(error), about, 400)
     return go(LIST, trouble)
 
 
@@ -657,7 +665,8 @@ def result(request: Request, con: Db, company: Company, audit_id: int, error: Sa
     tasks = [with_overdue(t, point["tz"]) for t in
              con.execute("SELECT * FROM task_list WHERE audit_id=? ORDER BY due_at, id", (audit_id,))]
     return page(request, "result.html", company=company, audit=audit, point=point, tasks=tasks, error=error,
-                now_score=service.with_fixes(con, audit_id, accepted_only=True).score)
+                now_score=service.with_fixes(con, audit_id, accepted_only=True).score,
+                skipped=sum(i["answer"] == scoring.NA for i in service.items(con, audit_id)))
 
 
 @web.post("/app/audits/{audit_id}/send")
@@ -711,7 +720,7 @@ def question(request: Request, con: Db, company: Company, audit_id: int, pos: in
     return page(request, "question.html", company=company, audit=audit, item=item, point=point, total=total,
                 photos=pics, reads=reads, following=following, error=error,
                 pending=pending, tried=tried, scan=bool(item["kind"] == "expiry" and pending and not tried and reader.enabled()),
-                due=due, now=now, quick=[(name, at) for name, at in quick if at > now])
+                due=due, now=now, last=now + timedelta(days=config.DUE_DAYS), quick=[(name, at) for name, at in quick if at > now])
 
 
 @web.post("/app/audits/{audit_id}/{pos}")
@@ -720,22 +729,25 @@ def answer(con: Db, company: Company, audit_id: int, pos: int, answer: Annotated
            due_at: Annotated[str, Form()] = ""):
     audit, item = own_item(con, audit_id, pos, company["id"])
     point = own(con, "point_list", audit["point_id"], company["id"])
-    saved, trouble = None, None
+    saved, trouble = None, []
     try:
         if (data := read_upload(photo)) and not audit["finished_at"]:  # фото первым: пока его сжимаем, база свободна
             try:
                 saved = photos.save(con, company["id"], data, audit_item_id=item["id"])
             except photos.PhotoError as error:
-                trouble = error  # фото не подошло, но ответ и комментарий человек уже набрал
+                trouble.append(str(error))  # фото не подошло, но ответ и комментарий человек уже набрал
         service.set_answer(con, item, answer, comment)
         if answer == scoring.NO:
-            service.set_task(con, item, due_at, service.local_now(point["tz"]))
+            try:
+                service.set_task(con, item, due_at, service.local_now(point["tz"]))
+            except service.BadDue as error:  # пока писал и снимал, выбранный срок мог пройти
+                trouble.append(str(error))
     except service.ServiceError as error:
         if saved:
             photos.drop(con, saved)
         return refuse(con, f"/app/audits/{audit_id}/{pos}", error)
     if trouble:
-        return go(f"/app/audits/{audit_id}/{pos}", str(trouble) + (". Отметка и комментарий сохранены" if answer == scoring.NO else ""))
+        return go(f"/app/audits/{audit_id}/{pos}", ". ".join(trouble + ["Отметка и комментарий сохранены"] * (answer == scoring.NO)))
     # всё отвечено, значит человек вернулся поправить один пункт: остальные второй раз не показываем
     more = con.execute("SELECT 1 FROM audit_items WHERE audit_id=? AND answer IS NULL", (audit_id,)).fetchone()
     last = con.execute("SELECT MAX(pos) FROM audit_items WHERE audit_id=?", (audit_id,)).fetchone()[0]
@@ -747,7 +759,7 @@ def add_photo(con: Db, company: Company, audit_id: int, pos: int, photo: Annotat
     audit, item = own_item(con, audit_id, pos, company["id"])
     here = f"/app/audits/{audit_id}/{pos}"
     if audit["finished_at"]:
-        return go(here)
+        return go(here, "Проверка уже завершена, это фото в неё не попало")
     try:
         photos.save(con, company["id"], read_upload(photo), audit_item_id=item["id"])
     except photos.PhotoError as error:
@@ -889,7 +901,7 @@ def my_task(con: sqlite3.Connection, me: sqlite3.Row, task_id: int) -> sqlite3.R
 @web.get("/my")
 def staff_home(request: Request, con: Db, me: Staff, error: Said):
     return page(request, "staff_home.html", me=me, error=error, audits=service.in_work(con, me["id"], me["user_id"]),
-                bot=telegram.offer(con, me["user_id"]))
+                bot="" if security.session_chat(con, request.cookies.get(COOKIE)) else telegram.bot_link())
 
 
 @web.get("/my/audits/{audit_id}")
@@ -947,8 +959,10 @@ def staff_fixed(con: Db, me: Staff, task_id: int, photo: Annotated[UploadFile | 
 @web.get("/photo/{filename}")
 def photo_file(con: Db, filename: str):
     """Имя файла случайное, 32 знака: открыть фото может только тот, кому его показали в отчёте или задаче."""
-    row = by_token(con, "photos", "filename", filename)
-    return FileResponse(config.DATA_DIR / "photos" / row["filename"], media_type="image/jpeg",
+    file = config.DATA_DIR / "photos" / by_token(con, "photos", "filename", filename)["filename"]
+    if not file.is_file():
+        raise HTTPException(404)
+    return FileResponse(file, media_type="image/jpeg",
                         headers={"Cache-Control": "private, max-age=86400"})
 
 
@@ -966,9 +980,10 @@ def came_from(request: Request) -> str:
 
 
 def sorry(request: Request, code: int, text: str = "") -> HTMLResponse:
+    home = "/login" if COOKIE in request.cookies else "/"  # кто вошёл, попадёт оттуда к себе, а не на рекламу
     if code == 404:
-        return page(request, "message.html", 404, title="Такой страницы нет", text="Проверьте ссылку или вернитесь на главную.")
-    return page(request, "message.html", code, back=came_from(request), title="Не получилось", text=text or "Вернитесь на главную и попробуйте снова.")
+        return page(request, "message.html", 404, home=home, title="Такой страницы нет", text="Проверьте ссылку или вернитесь на главную.")
+    return page(request, "message.html", code, home=home, back=came_from(request), title="Не получилось", text=text or "Вернитесь на главную и попробуйте снова.")
 
 
 @app.exception_handler(AnyHttpError)
@@ -1011,5 +1026,7 @@ def locked(request: Request, response: Response) -> Response:
 
 app.include_router(web, prefix=config.BASE_PATH)
 if config.BASE_PATH:
-    app.add_api_route(config.BASE_PATH, lambda: RedirectResponse(url("/")))
+    @app.get(config.BASE_PATH)
+    def with_slash(request: Request):
+        return RedirectResponse(url("/") + (f"?{request.url.query}" if request.url.query else ""))
 app.mount(config.BASE_PATH + "/static", StaticFiles(directory=HERE / "static"), name="static")

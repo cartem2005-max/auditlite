@@ -49,7 +49,7 @@ def _get(con, template_id: int) -> sqlite3.Row:
 
 def describe(con, company_id: int, about: str) -> str:
     """Возвращает, что сказать владельцу, если ИИ не помог. Пока ИИ думает, база свободна."""
-    about = about.strip()
+    about = about.replace("\r\n", "\n").strip()  # браузер считает перевод строки за один знак, а присылает два
     if len(about) < 10:
         raise ServiceError("Напишите хотя бы пару слов о своих пекарнях")
     if len(about) > drafter.MAX_ABOUT:
@@ -58,7 +58,8 @@ def describe(con, company_id: int, about: str) -> str:
     draft = begin(con, company_id)
     con.execute("UPDATE templates SET about=? WHERE id=?", (about, draft["id"]))
     if answer:
-        _switch(con, draft, AT_START | answer["features"])
+        by_hand = {key: f for key, f in features(draft).items() if not f["quote"]}  # отметил сам, в рассказе этого может и не быть
+        _switch(con, draft, AT_START | by_hand | answer["features"])
         con.execute("UPDATE templates SET missing=? WHERE id=?", (json.dumps(answer["missing"], ensure_ascii=False), draft["id"]))
     return trouble
 

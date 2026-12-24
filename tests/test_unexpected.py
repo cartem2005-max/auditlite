@@ -118,13 +118,14 @@ def test_late_sending_gives_a_new_deadline(new_client, later):
     client = new_client()
     begin(client)
     due = (service.local_now("Europe/Moscow") + timedelta(hours=3)).isoformat(timespec="minutes")
-    answer_all(client, q1={"answer": "no", "due_at": due}, q3={"answer": "no", "due_at": "2027-06-01T10:00"})
+    far = (service.local_now("Europe/Moscow") + timedelta(days=40)).isoformat(timespec="minutes")
+    answer_all(client, q1={"answer": "no", "due_at": due}, q3={"answer": "no", "due_at": far})
     client.post("/app/audits/1/finish")
     assert [r["due_at"] for r in rows("SELECT due_at FROM tasks ORDER BY id")][0] == due
     later(days=2)
     client.post("/app/audits/1/send")
     first, second = (r["due_at"] for r in rows("SELECT due_at FROM tasks ORDER BY id"))
-    assert datetime.fromisoformat(first) > service.local_now("Europe/Moscow") and second == "2027-06-01T10:00"
+    assert datetime.fromisoformat(first) > service.local_now("Europe/Moscow") and second == far
 
 
 def test_person_was_faster_than_ai(new_client, picture, monkeypatch):

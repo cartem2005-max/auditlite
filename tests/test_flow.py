@@ -1,5 +1,5 @@
 """Сквозной сценарий через настоящие страницы, как в браузере."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from app import bakery, config, db, service
 
@@ -172,16 +172,17 @@ def test_health(new_client):
 
 
 def test_checker_changes_due_time(new_client):
-    client = new_client()
+    """Негодный срок не принимаем, а остальное человек набрал не зря."""
+    client, chosen = new_client(), f"{datetime.now() + timedelta(days=30):%Y-%m-%d}T10:30"
     register(client)
     client.post("/app/audits", data={"point_id": 1, "template_id": 1})
     page = client.post("/app/audits/1/1", data={"answer": "no", "due_at": "2020-01-01T10:00"})
-    assert "срок уже прошёл" in page.text and one("SELECT answer FROM audit_items WHERE audit_id=1 AND pos=1")[0] is None
-    client.post("/app/audits/1/1", data={"answer": "no", "due_at": "2099-05-04T10:30"})
+    assert "срок уже прошёл" in page.text and tuple(one("SELECT answer, due_at FROM audit_items WHERE audit_id=1 AND pos=1")) == ("no", None)
+    client.post("/app/audits/1/1", data={"answer": "no", "due_at": chosen})
     for pos in range(2, 21):
         client.post(f"/app/audits/1/{pos}", data={"answer": "na"})
     client.post("/app/audits/1/finish")
-    assert one("SELECT due_at FROM tasks")[0] == "2099-05-04T10:30"
+    assert one("SELECT due_at FROM tasks")[0] == chosen
 
 
 def test_point_without_an_entrance_gets_one(new_client):

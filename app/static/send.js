@@ -2,6 +2,13 @@
 const telegram = window.TelegramWebviewProxy ? (name, data) => window.TelegramWebviewProxy.postEvent(name, JSON.stringify(data))
   : window.external?.notify ? (name, data) => window.external.notify(JSON.stringify({ eventType: name, eventData: data })) : null;
 if (telegram) { telegram('web_app_ready', {}); telegram('web_app_expand', {}); telegram('web_app_setup_swipe_behavior', { allow_vertical_swipe: false }); }
+// Старый айфон не умеет отправлять форму из скрипта: нажимаем за него спрятанную кнопку.
+HTMLFormElement.prototype.requestSubmit ??= function (button) {
+  const press = button || Object.assign(document.createElement('button'), { hidden: true });
+  if (!button) this.append(press);
+  press.click();
+  if (!button) press.remove();
+};
 // Фото уходит сразу после съёмки, повторное нажатие не отправляет форму дважды.
 document.querySelectorAll('form.auto input[type=file]').forEach(i => i.addEventListener('change', () => { if (i.files.length) i.form.requestSubmit(); }));
 document.querySelectorAll('form.auto select').forEach(i => i.addEventListener('change', () => i.form.requestSubmit()));

@@ -138,11 +138,11 @@ def test_typed_code_is_shown_as_text(new_client, picture):
     owner = owner_of(new_client)
     bad = "<img src=x onerror=alert(1)>"
     audit_id = start(owner)
+    owner.post(f"/app/audits/{audit_id}/4/photo", files=picture)
     owner.post(f"/app/audits/{audit_id}/4/expiry", data={"product": bad, "use_by": "2027-01-20"})
     owner.post(f"/app/audits/{audit_id}/1", data={"answer": "no", "comment": bad})
     for item in rows("SELECT id FROM audit_items WHERE answer IS NULL"):
         write("UPDATE audit_items SET answer='na' WHERE id=?", item["id"])
-    owner.post(f"/app/audits/{audit_id}/4/photo", files=picture)
     owner.post(f"/app/audits/{audit_id}/finish")
     owner.post(f"/app/audits/{audit_id}/send")
     shift = shift_of(new_client)

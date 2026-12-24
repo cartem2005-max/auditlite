@@ -15,6 +15,7 @@ class Item:
     critical: bool = False
     need_photo: bool = False
     has_photo: bool = False
+    undated: bool = False  # продукт сняли, а дату не ввели
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,8 @@ def problems(items: list[Item]) -> list[tuple[int, str]]:
             found.append((n, "не отмечено"))
         elif item.need_photo and not item.has_photo and item.answer != NA:
             found.append((n, "нет фото"))
+        elif item.undated and item.answer != NA:
+            found.append((n, "не введена дата с последнего фото"))
     return found
 
 

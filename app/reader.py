@@ -86,6 +86,8 @@ def seen(date: str, raw: str) -> bool:
     digits = "".join(re.findall(r"\d", raw))
     parts = date.split("-")
     year, month, day = ([""] + parts if len(date) == 5 else parts + [""])[:3]  # на упаковке может не быть года или дня
+    if not 1 <= int(month) <= 12:
+        return False  # ИИ перепутал день и месяц
     named = any(word in raw.lower() for word in MONTHS[int(month) - 1].split())
     return year[2:] in digits and (named or str(int(month)) in digits) and (not day or str(int(day)) in digits)
 

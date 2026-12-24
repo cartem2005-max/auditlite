@@ -1,7 +1,8 @@
 """Заполненная сеть для показа. Все названия, люди и баллы выдуманы."""
 import hashlib
 import logging
-from datetime import datetime, timedelta, timezone
+import threading
+from datetime import datetime, time, timedelta, timezone
 
 from . import config, service
 from .catalog import BASE
@@ -35,6 +36,33 @@ def ready_network() -> None:
         logging.getLogger("uvicorn.error").warning("Заполненная сеть не создана: %s", error)
     finally:
         con.close()
+
+
+def keep_fresh() -> None:
+    """Сеть для показа стоит неделями. Несрочные замечания из заполнения не должны через два дня просрочиться все разом.
+
+    Опасное как было просроченным, так и остаётся. То, что люди сделали сами, не трогаем."""
+    con = connect()
+    try:
+        for task in con.execute("SELECT t.id, t.due_at, p.tz FROM tasks t JOIN points p ON p.id=t.point_id JOIN companies c ON c.id=t.company_id "
+                                "JOIN audit_items i ON i.id=t.audit_item_id JOIN audits a ON a.id=i.audit_id WHERE c.is_demo=1 AND t.status='open' "
+                                "AND t.return_comment='' AND i.critical=0 AND a.started_at=a.finished_at").fetchall():
+            now = service.local_now(task["tz"])
+            if datetime.fromisoformat(task["due_at"]) < now + timedelta(hours=2):
+                due = datetime.combine(now.date() + timedelta(days=1), time(20))
+                con.execute("UPDATE tasks SET due_at=? WHERE id=?", (due.isoformat(timespec="minutes"), task["id"]))
+        con.commit()
+    finally:
+        con.close()
+
+
+def every_hour(stop: threading.Event) -> None:
+    while not stop.is_set():
+        try:
+            keep_fresh()
+        except Exception as error:  # noqa: BLE001 сервис из-за этого вставать не должен
+            logging.getLogger("uvicorn.error").warning("Сроки в сети для показа не сдвинулись: %s", error)
+        stop.wait(3600)
 
 
 def fingerprint(questions: list[str]) -> str:

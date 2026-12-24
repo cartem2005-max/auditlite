@@ -28,8 +28,8 @@ def test_big_phone_photo_still_goes():
 
 
 def test_picture_shrinks_before_it_is_turned(monkeypatch):
-    seen, real = [], photos.ImageOps.exif_transpose
-    monkeypatch.setattr(photos.ImageOps, "exif_transpose", lambda im: seen.append(im.size) or real(im))
+    seen, real = [], photos._turn
+    monkeypatch.setattr(photos, "_turn", lambda im: seen.append(im.size) or real(im))
     exif = Image.Exif()
     exif[0x0112] = 6
     assert photos._small(image("PNG", (4000, 3000), exif=exif)).size == (1500, 2000) and seen == [(2000, 1500)]

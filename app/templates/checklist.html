@@ -18,6 +18,7 @@
 <a class="row" href="{{ url('/app/checklist/items/new') }}"><span><b>Добавить свой пункт</b></span>{{ ui.icon("right") }}</a>
 <div class="grow"></div>
 {% if draft %}<div class="dock"><form method="post" action="{{ url('/app/checklist/save') }}"><button class="btn">Сохранить чек-лист</button></form></div>
-<form method="post" action="{{ url('/app/checklist/discard') }}"><button class="lnk">Выбросить черновик</button></form>
+<button class="lnk" type="button" data-open="drop">Выбросить черновик</button>
+<dialog id="drop" aria-labelledby="droph"><h2 id="droph" tabindex="-1" autofocus>Выбросить черновик?</h2><p class="mut" style="margin-top:8px">Останется чек-лист, по которому проверяете сейчас</p><form method="post" action="{{ url('/app/checklist/discard') }}"><button class="btn no">Выбросить</button></form><button class="lnk" type="button" data-close>Отмена</button></dialog>
 {% else %}<form method="post" action="{{ url('/app/checklist/reset') }}"><button class="lnk">Вернуть готовые 20 пунктов</button></form>{% endif %}
 {% endblock %}

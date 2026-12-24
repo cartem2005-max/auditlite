@@ -5,7 +5,7 @@ import shutil
 import sqlite3
 import threading
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, UnidentifiedImageError
 from pillow_heif import register_heif_opener
 
 from . import config
@@ -17,6 +17,10 @@ LONG_SIDE = 2000
 MAX_PIXELS = 50_000_000  # столько снимает хорошая камера
 MAX_PICTURE = 20_000_000  # PNG и WEBP камера не снимает, а памяти на них уходит больше всего
 FORMATS = ("JPEG", "PNG", "WEBP", "HEIF")
+TOO_BIG = "Слишком большая картинка, снимите обычной камерой"
+_way = Image.Transpose
+TURNS = {2: _way.FLIP_LEFT_RIGHT, 3: _way.ROTATE_180, 4: _way.FLIP_TOP_BOTTOM, 5: _way.TRANSPOSE, 6: _way.ROTATE_270,
+         7: _way.TRANSVERSE, 8: _way.ROTATE_90}  # как телефон держали при съёмке
 _hands = threading.BoundedSemaphore(1)  # фото разбираем по одному: одно большое занимает до половины памяти
 _line = threading.BoundedSemaphore(12)  # столько могут ждать, остальным сразу отказ, иначе встанут и другие страницы
 
@@ -31,20 +35,31 @@ def drop(con: sqlite3.Connection, photo_id: int) -> None:
     (config.DATA_DIR / "photos" / row["filename"]).unlink(missing_ok=True)
 
 
+def _turn(image: Image.Image) -> Image.Image:
+    """Поворачиваем сами: готовый способ заодно переписывает все пометки телефона и на странных падает."""
+    try:
+        turn = TURNS.get(image.getexif().get(0x0112))
+    except Exception:  # noqa: BLE001 пометки испорчены, а сама картинка целая
+        turn = None
+    return image.transpose(turn) if turn is not None else image
+
+
 def _small(data: bytes) -> Image.Image:
     try:
         image = Image.open(io.BytesIO(data), formats=FORMATS)
         if image.format in ("JPEG", "MPO") and not image.info.get("progressive"):
             image.draft("RGB", (LONG_SIDE, LONG_SIDE))  # такой разворачивается сразу уменьшенным
         if image.width * image.height > (MAX_PICTURE if image.format in ("PNG", "WEBP") else MAX_PIXELS):
-            raise PhotoError("Слишком большая картинка, снимите обычной камерой")
+            raise PhotoError(TOO_BIG)
         if image.mode in ("P", "1"):
             image = image.convert("RGBA" if "transparency" in image.info else "RGB")
         image.thumbnail((LONG_SIDE, LONG_SIDE))  # сначала уменьшить: повернуть и перекрасить большое втрое дороже
-        image = ImageOps.exif_transpose(image).convert("RGB")
+        image = _turn(image).convert("RGB")
     except PhotoError:
         raise
-    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
+    except Image.DecompressionBombError as error:
+        raise PhotoError(TOO_BIG) from error
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as error:
         raise PhotoError("Это не похоже на фото") from error
     image.info.clear()  # подписи и прочее из телефона в наш файл не переносим
     return image

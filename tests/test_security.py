@@ -281,8 +281,8 @@ def test_failed_answer_leaves_no_file(new_client, picture):
     client = new_client()
     register(client)
     client.post("/app/audits", data={"point_id": 1, "template_id": 1})
-    page = client.post("/app/audits/1/1", data={"answer": "no", "due_at": "2020-01-01T10:00"}, files=picture)
-    assert "срок уже прошёл" in page.text
+    page = client.post("/app/audits/1/1", data={"answer": "может быть"}, files=picture)
+    assert "Отметьте «Да» или «Нет»" in page.text
     assert not list((config.DATA_DIR / "photos").iterdir()) and one("SELECT COUNT(*) FROM photos")[0] == 0
 
 

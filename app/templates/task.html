@@ -4,6 +4,7 @@
 {% block main %}
 <h1>{{ "Исправлено?" if task.status == "review" else task.title }}</h1>
 <p class="mut">{{ task.title if task.status == "review" else task.details }}</p>
+{% if task.status == "review" and task.details %}<p style="margin-top:10px">{{ task.details }}</p>{% endif %}
 {% if task.status == "review" %}
 <div class="ab">{% if before %}<div class="shot"><img class="ph" src="{{ url('/photo/' + before[0].filename) }}" alt="Фото до"><span>Было</span></div>{% endif %}
 <div class="shot"><img class="ph" src="{{ url('/photo/' + after[-1].filename) }}" alt="Фото после"><span>Стало</span></div></div>

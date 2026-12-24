@@ -3,7 +3,7 @@
 {% block cls %}deck{% endblock %}
 {% set here = url('/app/audits/%d/%d' % (audit.id, item.pos)) %}
 {% set expiry = item.kind == "expiry" %}
-{% macro task_fields() %}<div class="who"><label for="due">Срок</label><input id="due" name="due_at" type="datetime-local" required min="{{ now.strftime('%Y-%m-%dT%H:%M') }}" value="{{ due.strftime('%Y-%m-%dT%H:%M') }}"></div>
+{% macro task_fields() %}<div class="who"><label for="due">Срок</label><input id="due" name="due_at" type="datetime-local" required min="{{ now.strftime('%Y-%m-%dT%H:%M') }}" max="{{ last.strftime('%Y-%m-%dT%H:%M') }}" value="{{ due.strftime('%Y-%m-%dT%H:%M') }}"></div>
 <div class="quick">{% for name, at in quick %}<button type="button" data-due="{{ at.strftime('%Y-%m-%dT%H:%M') }}">{{ name }}</button>{% endfor %}</div>{% endmacro %}
 {% block before %}{{ ui.checker(1) }}
 <div class="top">{% if item.pos > 1 %}{{ ui.back("/app/audits/%d/%d" % (audit.id, item.pos - 1), "Назад") }}{% else %}{{ ui.back("/app/points/%d" % point.id, point.name) }}{% endif %}<span class="mut out">{{ item.pos }} из {{ total }}<a href="{{ url('/app') }}" aria-label="Выйти, отметки сохранятся">{{ ui.icon("close") }}</a></span></div>{% endblock %}

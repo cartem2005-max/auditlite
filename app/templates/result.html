@@ -4,10 +4,12 @@
 {% set closed = tasks|selectattr("status", "equalto", "closed")|list %}
 {% block before %}{{ ui.checker(3 if to_send else 4) }}{% endblock %}
 {% block main %}
+{% macro left_out() %}{% if skipped %}<p class="mut">Не проверяли пунктов: {{ skipped }}</p>{% endif %}{% endmacro %}
 {% macro list() %}<ul class="rows">{% for t in tasks %}<li><a class="row" href="{{ url('/app/tasks/%d' % t.id) }}">{% if t.overdue %}<i class="dot"></i>{% endif %}<span><b>{{ t.title }}</b><small class="{{ 'hot' if t.overdue else '' }}">{{ ui.state(t)|capitalize }}</small></span></a></li>{% endfor %}</ul>{% endmacro %}
 {% if to_send %}
 <p class="mut">{{ point.name }}, {{ audit.finished_at|day(point.tz) }}</p>
 {{ ui.score(audit.score) }}
+{{ left_out() }}
 {% if audit.critical_failed %}<p class="hot" style="margin-bottom:8px">Есть опасное нарушение</p>{% endif %}
 <h2>Созданы задачи: {{ tasks|length }}</h2>
 {{ list() }}
@@ -27,6 +29,7 @@
 {{ ui.yay() }}
 <h1 style="font-size:40px">{{ "Принято: %d из %d" % (closed|length, tasks|length) if closed else "Проверка закончена" }}</h1>
 <p class="mut" style="margin-top:12px">{% if closed %}{{ point.name }}. Когда пекарня исправит остальное, вы увидите это на главном экране.{% else %}{{ point.name }}{% if audit.score is not none %}, {{ audit.score }} из 100{% endif %}. {% if tasks %}Замечания отправлены в пекарню. Когда их исправят, вы увидите это на главном экране.{% else %}Замечаний нет.{% endif %}{% endif %}</p>
+{% if not closed %}{{ left_out() }}{% endif %}
 {% if tasks %}{{ list() }}{% if not closed %}{{ ui.invite(point.login) }}{% endif %}{% endif %}
 <div class="grow"></div>
 <a class="btn" style="margin-top:20px" href="{{ url('/app') }}">Готово</a><a class="lnk" href="{{ url('/r/' + audit.report_token) }}">Открыть отчёт</a>

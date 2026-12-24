@@ -4,6 +4,7 @@ import logging
 import re
 import sqlite3
 import threading
+import unicodedata
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -50,6 +51,8 @@ def step(con: sqlite3.Connection, name: str, source: str, place: str) -> None:
 
 def clean_contact(text: str) -> str:
     """Телефон, Telegram или почта. Лучше переспросить сразу, чем потерять человека из-за опечатки."""
+    # из контактов телефон копируется с невидимыми знаками направления и неразрывным дефисом
+    text = re.sub("[\u2010-\u2015\u2212]", "-", "".join(c for c in text if unicodedata.category(c) != "Cf"))
     text = " ".join(text.split())[:80]
     nick = re.fullmatch(r"(?:https?://)?(?:t\.me/|@)([A-Za-z]\w{3,31})/?", text, re.ASCII)
     if nick:

@@ -139,12 +139,12 @@ def test_audit_ceiling_opens_again_next_day(new_client, clock, monkeypatch):
 
 
 @pytest.mark.parametrize("due_at, words", [("2026-12-23T12:00", "срок уже прошёл"), ("завтра", "не похож на дату"),
-                                           ("2026-02-30T10:00", "не похож на дату")])
+                                           ("2026-02-30T10:00", "не похож на дату"), ("2027-12-24T20:00", "проверьте месяц и год")])
 def test_bad_deadline_is_refused(new_client, clock, due_at, words):
     client = owner_of(new_client)
     audit_id = start(client)
     assert words in client.post(f"/app/audits/{audit_id}/1", data={"answer": "no", "due_at": due_at}).text
-    assert one("SELECT answer FROM audit_items WHERE pos=1")[0] is None
+    assert tuple(one("SELECT answer, due_at FROM audit_items WHERE pos=1")) == ("no", None)
 
 
 def test_far_but_real_date_is_not_accepted_silently():

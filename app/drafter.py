@@ -118,7 +118,7 @@ def _ask(about: str, model: str | None) -> Draft:
     except anthropic.APIStatusError as error:
         log.warning("Claude ответил ошибкой %s", error.status_code)
         return FAILED
-    except (anthropic.APIConnectionError, ValidationError, ValueError) as error:
+    except (anthropic.APIError, ValidationError, ValueError) as error:
         log.warning("Черновик не удался: %s", type(error).__name__)
         return FAILED
     spent = {"tokens_in": reply.usage.input_tokens, "tokens_out": reply.usage.output_tokens, "ms": int((time.monotonic() - started) * 1000)}

@@ -50,7 +50,7 @@ const story = (() => {
     if (on('fixed')) return;
     road.classList.add('fixed');
     soon('flash', 560, () => $$('.fix .flash').forEach(f => replay(f, 'go1')));
-    soon('ping', 1000, () => { if (frame === 2) ping('Речная прислала фото'); });
+    soon('ping', 1000, () => { if (frame === 2) ping('Пекарня прислала фото'); });
   };
   const reset = () => { clearTimeout(later.ping); road.classList.remove('fixed', 'taken'); };
   $('.shutter').addEventListener('click', shoot);
@@ -74,26 +74,32 @@ let frame = 0;  // 0 витрина, 1–3 как это работает, 4 п�
   const HIGH = 740, START = .694;  // высота телефона в стилях и его размер на витрине
   const LONG = [0, .36, .36, .42, .5, .45];  // сколько окон листать на каждом экране
 
-  let wide, view, reach, share, size, stick, top, shift, starts, screens = [], hits = all, route = [0], dots = [];
+  let wide, view, room = 50, reach, share, size, stick, top, shift, starts, screens = [], hits = all, route = [0], dots = [];
   let x = -240, y = 620, vx = 0, vy = 0, tilt = -10, goal = 0, leg = 0, wait = 0, idle = 0, held = null, near = null;
-  let last = 0, going = false, pos = 0;
+  let last = 0, going = false, pos = 0, busy = page.classList.contains('boot');  // busy: ещё идёт заставка, телефон ждёт за кадром
 
   const probe = document.createElement('div');  // высота окна без прыжков от адресной строки
   probe.style.cssText = 'position:fixed;top:0;width:0;height:100svh;visibility:hidden';
   document.body.append(probe);
 
+  const longer = shelf => {  // огромный монитор: одной витрины не хватает, ставим такие же по бокам
+    if (shelf.children.length < 2) for (const x of [-3040, 3040]) { const side = shelf.firstElementChild.cloneNode(); side.setAttribute('x', x); shelf.append(side); }
+  };
   const fit = () => {
     const w = road.clientWidth, base = road.getBoundingClientRect().top + scrollY, at = el => el.getBoundingClientRect().top + scrollY - base;
-    wide = matchMedia('(min-width:1000px)').matches;
+    wide = matchMedia('(min-width:1000px) and (min-aspect-ratio:1/1)').matches;  // большой планшет стоя тоже узкий: сбоку второй телефон не поместится
     view = probe.offsetHeight || innerHeight;
     // по витрине телефон ездит от края до края; на узком экране он почти стоит, а едет витрина
     const half = Math.max(24, w / 2 - 130);
+    if (w > 2800) $$('.shelf').forEach(longer);
     reach = Math.max(370, half); share = Math.min(1, half / reach);
     const tall = Math.max(...$$('.pin .text').map(t => t.offsetHeight));  // самый длинный текст над телефоном
     const low = !wide && view < 520 && w > 560;
     page.classList.toggle('low', low);
-    size = low ? clamp((view - 34) / HIGH, .4, 1) : wide ? clamp((view - 52) / HIGH, .62, 1.3) : clamp(Math.min((view - (w > 480 ? 78 : 64) - tall) / HIGH, (w - 48) / 340), .44, 1.1);
+    size = low ? clamp((view - 34) / HIGH, .4, 1) : wide ? clamp(Math.min((view - 52) / HIGH, (Math.max(w * .82, w - 272) - 68) / 884), .62, 1.3)  // 884: телефон и ещё один поменьше с каждой стороны
+      : clamp(Math.min((view - (w > 480 ? 78 : 64) - tall) / HIGH, (w - 48) / 340), .44, w > 600 ? 1.5 : 1.1);
     stick = wide || low ? (view - HIGH * size) / 2 : view - HIGH * size - 18;
+    room = Math.max(50, stick - tall - 24);  // за столько до конца текст уже выше телефона
     page.style.setProperty('--view', `${view}px`); page.style.setProperty('--size', size);
     if (wide) slot.append(fixer); else if (fixer.parentNode !== lens) $('.boss').before(fixer);
     const steer = LONG.map(k => Math.max(k * view, k && 280)), long = steer.reduce((a, b) => a + b);
@@ -110,6 +116,7 @@ let frame = 0;  // 0 витрина, 1–3 как это работает, 4 п�
     route = hits.map(h => h.x);
     if (dots.length !== hits.length) { $$('i', island).forEach(d => d.remove()); dots = hits.map(() => document.createElement('i')); island.append(...dots); found.clear(); }
     screens = $$('.scr', lens);
+    road.dataset.try = starts[4] + 4;
     show(frame, true);
   };
   const show = (n, again) => {
@@ -135,7 +142,7 @@ let frame = 0;  // 0 витрина, 1–3 как это работает, 4 п�
     let n = pos < .5 ? 0 : 1;
     if (n) { for (let i = 2; i < 6; i++) if (s >= starts[i]) n = i; if (s >= starts[6] - view * early) n = 6; }
     show(n);
-    if (!wide) { $('.how').classList.toggle('late', s < starts[1] - 50); price.classList.toggle('late', s < starts[6] - view * .2); }  // текст ждёт, пока выйдет из-за телефона
+    if (!wide) { $('.how').classList.toggle('late', s < starts[1] - 50); price.classList.toggle('late', s < starts[6] - room); }  // текст ждёт, пока выйдет из-за телефона
     steps.forEach((b, i) => b.style.setProperty('--k', n > i + 1 ? 1 : n ? clamp((s - starts[i + 1]) / (starts[i + 2] - starts[i + 1])) : 0));
     scene.style.setProperty('--round', `${(1 - clamp((s - starts[1] + 90) / 90)) * (wide ? 48 : 28)}px`);
   };
@@ -188,6 +195,7 @@ let frame = 0;  // 0 витрина, 1–3 как это работает, 4 п�
     if (going) requestAnimationFrame(tick);
   };
   const wake = () => {
+    if (busy) return;
     if (calm) { pos = wish(); draw(); read(); look(); return; }
     if (!going) { going = true; last = performance.now(); requestAnimationFrame(tick); }
   };
@@ -212,10 +220,18 @@ let frame = 0;  // 0 витрина, 1–3 как это работает, 4 п�
   document.fonts?.ready.then(refit);
   addEventListener('load', refit);
   fit();
-  if (calm) x = y = tilt = 0;
-  pos = wish();
-  if (pos >= 1) y = 0;
-  draw(); read(); wake();
+  const enter = () => {
+    if (calm) x = y = tilt = 0;
+    pos = wish();
+    if (pos >= 1) y = 0;
+    draw(); read(); wake();
+  };
+  if (busy && share < 1) x = 0;  // на узком экране витрина едет за телефоном, а ей надо встать ровно под заставку
+  enter();
+  document.addEventListener('open', () => { if (busy) { busy = false; fit(); enter(); } }, { once: true });
+  const free = () => { if (busy) { page.classList.remove('boot'); $('.intro')?.remove(); document.dispatchEvent(new Event('open')); } };
+  addEventListener('load', () => { if (!page.dataset.boot) free(); });  // boot.js не доехал: открываем без заставки
+  if (busy) setTimeout(free, 17000);
   // картинки разворачиваем заранее, чтобы это не попало на прокрутку
   addEventListener('load', () => $$('img').forEach(i => i.decode().catch(() => {})));
 }
@@ -253,10 +269,10 @@ let frame = 0;  // 0 витрина, 1–3 как это работает, 4 п�
   // Ради чего всё это: пекарня исправила и показала, а проверяющий никуда не ехал
   const mark = text => $$('li', fall).filter(li => li.dataset.of === stale.dataset.fix).forEach(li => { $('small', li).textContent = text; });
   const photo = () => {
-    $('h3', done).textContent = 'Речная прислала фото';
+    $('h3', done).textContent = 'Пекарня прислала фото';
     pair.hidden = false; game.classList.add('got');
     mark('прислали фото');
-    if (frame === 4) ping('Речная прислала фото');
+    if (frame === 4) ping('Пекарня прислала фото');
   };
   const take = () => {
     won = 1;
@@ -330,15 +346,25 @@ let frame = 0;  // 0 витрина, 1–3 как это работает, 4 п�
   place();
 }
 
+// Полка шире экрана. В старых браузерах, где нет overflow:clip, Tab или поиск по странице сдвигали бы весь верх вбок.
+$('.hero').addEventListener('scroll', e => { e.currentTarget.scrollLeft = 0; });
+
 // --- Свой чек-лист: отметили, что есть в пекарне, пункты добавились, свежие сверху.
 const name = (n, one, few, many) => { const a = n % 10, b = n % 100; return b > 10 && b < 15 || a > 4 || !a ? many : a === 1 ? one : few; };
 {
   const total = $('#count'), list = $('.added'), rows = $$('li', list), word = $('span', total.parentNode);
+  const fit = () => {  // отметили всё, а экран низкий: чуть мельче, чтобы ни один пункт не обрезало
+    let k = 1; list.style.setProperty('--fit', k);
+    while (list.scrollHeight > list.clientHeight + 1 && k > .76) list.style.setProperty('--fit', k = +(k - .04).toFixed(2));
+    list.classList.toggle('more', list.scrollHeight > list.clientHeight + 1);
+  };
+  addEventListener('resize', fit); document.addEventListener('open', fit); document.fonts?.ready.then(fit);
   const set = (button, on, quiet) => {
     button.setAttribute('aria-pressed', on);
     const mine = rows.filter(r => r.dataset.of === button.dataset.has);
     mine.forEach(r => r.classList.toggle('on', on));
     if (on) list.prepend(...mine);
+    fit();
     const n = +total.dataset.base + rows.filter(r => r.classList.contains('on')).length;
     count(total, n, 400);
     word.textContent = name(n, 'пункт', 'пункта', 'пунктов');
@@ -371,3 +397,31 @@ const name = (n, one, few, many) => { const a = n % 10, b = n % 100; return b > 
   sizes.forEach(r => r.addEventListener('change', () => { own = true; }));
   set(+range.value, true);
 }
+
+// --- «Подробнее»: лист вырастает из кнопки и туда же сворачивается.
+{
+  const tale = $('.tale'), button = $('[data-tale]');
+  const from = () => { const b = button.getBoundingClientRect(), w = page.clientWidth; return `inset(${b.top}px ${w - b.right}px ${innerHeight - b.bottom}px ${b.left}px round 18px)`; };
+  const grow = (frames, ms) => tale.animate(frames, { duration: calm ? 0 : ms, easing: 'cubic-bezier(.3,.9,.3,1)' }).finished.catch(() => {});
+  const shut = async () => {
+    if (!tale.open || tale.classList.contains('bye')) return;
+    tale.classList.add('bye');
+    await grow([{ clipPath: 'inset(0 0 0 0 round 0px)' }, { clipPath: from() }], 380);
+    tale.classList.remove('bye'); tale.close(); page.classList.remove('told');
+  };
+  button.addEventListener('click', () => {
+    page.classList.add('told');
+    tale.showModal(); tale.scrollTop = 0;
+    grow([{ clipPath: from() }, { clipPath: 'inset(0 0 0 0 round 0px)' }], 620);
+  });
+  tale.addEventListener('cancel', e => { e.preventDefault(); shut(); });
+  $$('[data-shut]', tale).forEach(b => b.addEventListener('click', async () => {
+    const to = b.dataset.shut;
+    if (!to) return shut();
+    tale.close(); page.classList.remove('told');  // уходим в другое место страницы, сворачивать в кнопку незачем
+    if (to === 'ask') $('.ask').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+    else scrollTo({ top: road.offsetTop + +road.dataset.try, behavior: calm ? 'auto' : 'smooth' });
+  }));
+}
+page.dataset.ready = 1;
+document.dispatchEvent(new Event('ready'));

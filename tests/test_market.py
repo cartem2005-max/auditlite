@@ -27,9 +27,17 @@ def test_no_form_until_we_say_who_collects(new_client, monkeypatch):
 def test_privacy_tells_about_the_bot_only_when_there_is_one(site, monkeypatch):
     """Сообщения боту читает ИИ другой компании, об этом надо сказать."""
     monkeypatch.setattr(config, "TG_BOT_NAME", "")
-    assert "Anthropic" not in site.get("/privacy").text
+    assert "пишете нашему боту" not in site.get("/privacy").text
     monkeypatch.setattr(config, "TG_BOT_NAME", "bez_kroshek_bot")
-    assert "Anthropic" in site.get("/privacy").text
+    assert "пишете нашему боту" in site.get("/privacy").text
+
+
+def test_privacy_says_everything_we_must(site):
+    """Кто отвечает, что храним и сколько, кто ещё это читает, где лежит и что человек может сделать."""
+    page = site.get("/privacy").text
+    for words in ("Кто отвечает", "Если оставили заявку", "с вашего согласия", f"Через {market.KEEP_DAYS} дней", "Если зарегистрировались", "Anthropic",
+                  "в Нидерландах", "отозвать согласие"):
+        assert words in page, words
 
 
 def test_request_is_saved(site):

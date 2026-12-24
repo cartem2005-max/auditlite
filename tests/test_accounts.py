@@ -9,7 +9,7 @@ FORM = {"company": "Хлеб", "name": "Анна", "email": "a@example.com", "pa
 
 
 @pytest.mark.parametrize("field, value, words", [
-    ("company", "   ", "название сети"), ("name", "  ", "Напишите имя"), ("email", "anna", "Проверьте почту"),
+    ("company", "   ", "название пекарни или сети"), ("name", "  ", "Напишите имя"), ("email", "anna", "Проверьте почту"),
     ("email", "anna@mail", "Проверьте почту"), ("email", "an na@mail.ru", "Проверьте почту"),
     ("email", "a@" + "b" * 260 + ".ru", "Проверьте почту"), ("password", "h1-b2-c", "от 8 знаков"),
     ("password", "hleb-sol-7" * 21, "до 200 знаков"), ("password", "moy-parol-77", "легко подобрать"),

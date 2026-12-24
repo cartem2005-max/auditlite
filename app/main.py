@@ -128,7 +128,7 @@ Staff = only(service.STAFF)
 
 
 def page(request: Request, name: str, /, status: int = 200, **data) -> HTMLResponse:
-    response = view.TemplateResponse(request, name, data, status_code=status)
+    response = view.TemplateResponse(request, name, {"leads": bool(config.LEADS_OWNER)} | data, status_code=status)
     if SAID in request.cookies:
         response.delete_cookie(SAID, path=config.BASE_PATH or "/")
     return response
@@ -290,7 +290,7 @@ def signup(request: Request, con: Db, company: Annotated[str, Form()], name: Ann
         if busy := not guard.SIGNUP_TRY.hit(place):
             raise service.ServiceError(guard.WAIT_HOUR)
         if not company.strip():
-            raise service.ServiceError("Напишите название сети")
+            raise service.ServiceError("Напишите название пекарни или сети")
         secret = security.hash_password(service.new_password(password))  # до первой записи, иначе остальные ждут базу
         company_id = db.insert(con, "companies", name=company.strip()[:80], created_at=db.utcnow())
         user_id = service.add_checker(con, company_id, name, email, password, secret)

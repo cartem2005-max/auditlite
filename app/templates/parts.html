@@ -7,7 +7,7 @@
 {% macro steps(who, names, now) %}<div class="role"><b>{{ who }}</b><span>{{ names[now - 1] if now <= names|length else "Готово" }}</span></div><ol class="steps" aria-label="Шаги" style="--k:{{ names|length }}">{% for s in names %}<li class="{{ 'done' if loop.index < now else 'now' if loop.index == now else '' }}">{{ s }}</li>{% endfor %}</ol>{% endmacro %}
 {% macro checker(now) %}{{ steps("Проверяющий", ("Пункты", "Отметки", "Итог"), now) }}{% endmacro %}
 {% macro staff(now) %}{{ steps("Пекарня", ("Замечания", "Исправление", "Подтверждение"), now) }}{% endmacro %}
-{% macro setup(now) %}{{ steps("Подключение", ("Сеть", "Пекарни", "Чек-лист"), now) }}{% endmacro %}
+{% macro setup(now) %}{{ steps("Подключение", ("Название", "Пекарни", "Чек-лист"), now) }}{% endmacro %}
 {% macro password(label, hidden=False) %}<label>{{ label }}<input name="password" {% if hidden %}type="password" autocomplete="new-password"{% else %}autocomplete="off" autocapitalize="none" spellcheck="false"{% endif %} required minlength="8" data-weak="{{ weak|join(" ") }}"></label>
 <p class="meter" aria-live="polite"><i aria-hidden="true">{% for n in range(8) %}<b style="--n:{{ n }}"></b>{% endfor %}</i><span>От 8 знаков, буквы и цифры</span></p>{% endmacro %}
 {% macro bakery(typed="") %}<input type="hidden" name="tz"><label>Название или адрес<input name="name" required maxlength="80" autocomplete="off" value="{{ typed or '' }}"></label>

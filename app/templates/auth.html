@@ -4,9 +4,9 @@
 {% block cls %}{% if role == "staff" %}dark{% endif %}{% endblock %}{% block theme %}{{ "#0b0b0c" if role == "staff" else "#ffffff" }}{% endblock %}
 {% block before %}<div class="top">{{ ui.back("/enter", "Назад") }}</div>{% if mode == "signup" %}{{ ui.setup(1) }}{% endif %}{% endblock %}
 {% block main %}
-<h1>{{ "Подключите свои пекарни" if mode == "signup" else {"checker": "Вход для проверяющего", "staff": "Вход для пекарни"}.get(role, "Вход") }}</h1>
+<h1>{{ "Подключите пекарню или сеть" if mode == "signup" else {"checker": "Вход для проверяющего", "staff": "Вход для пекарни"}.get(role, "Вход") }}</h1>
 <form method="post">
-{% if mode == "signup" %}<label>Как называется ваша сеть<input name="company" required maxlength="80" value="{{ company_name or '' }}"></label>{% endif %}
+{% if mode == "signup" %}<label>Название пекарни или сети<input name="company" required maxlength="80" value="{{ company_name or '' }}"></label>{% endif %}
 {% if mode == "signup" %}<label>Как вас зовут<input name="name" required maxlength="80" autocomplete="given-name" value="{{ name or '' }}"></label>{% endif %}
 {% if mode == "signup" or role == "checker" %}<label>Почта<input name="email" type="email" {{ "data-typo" if mode == "signup" }} required autocomplete="email" value="{{ email or '' }}"></label>
 {% else %}<label>{{ "Логин пекарни" if role == "staff" else "Почта или логин пекарни" }}<input name="email" required autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ email or '' }}"></label>{% endif %}
@@ -14,5 +14,6 @@
 <div class="grow"></div>
 <button class="btn {{ 'wh' if role == "staff" }}" style="margin-top:24px">{{ "Дальше" if mode == "signup" else "Войти" }}</button>
 </form>
-{% if mode == "signup" %}<a class="lnk" href="{{ url('/login?as=checker') }}">Уже есть учётка</a>{% endif %}
+{% if mode == "signup" %}<a class="lnk" href="{{ url('/login?as=checker') }}">Уже есть учётка</a>
+{% if leads %}<a class="lnk" href="{{ url('/privacy') }}" target="_blank">Что будет с вашими данными</a>{% endif %}{% endif %}
 {% endblock %}

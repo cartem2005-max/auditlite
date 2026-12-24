@@ -1,4 +1,7 @@
-{# Витрина для первого экрана сайта. Рисунки описаны один раз, цвета берут из переменных: тёмная полка снаружи, светлая на экране телефона. #}
+{# Витрина для первого экрана сайта. Рисунки описаны один раз, цвета берут из переменных: тёмная полка снаружи, светлая на экране телефона.
+   Полка: высота доски и товары слева направо через 160, у каждого сколько дней осталось до срока. #}
+{% set shop = [(176, [("sticks", 1), ("loaf", 2), ("bun", 0), ("cake", 1), ("muffin", 0), ("jar", 21), ("loaf", 2), ("bun", 0), ("cake", 1), ("milk", -2), ("muffin", 0), ("sticks", 1), ("loaf", 2), ("jar", 21), ("bun", 0), ("cake", 1), ("muffin", 0), ("loaf", 2), ("sticks", 1)]),
+  (400, [("bun", 0), ("jar", 21), ("muffin", 0), ("sticks", 1), ("cake", -3), ("bun", 0), ("muffin", 0), ("jar", -4), ("loaf", 2), ("bun", 0), ("sticks", 1), ("cake", -1), ("milk", 3), ("loaf", 2), ("bun", -1), ("muffin", 0), ("jar", 21), ("cake", 1), ("loaf", 2)])] %}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <g id="v-loaf"><path transform="translate(-69 -120.600) scale(4.307)" d="M3 11.5A7.5 7.5 0 0 1 10.5 4h11a7.5 7.5 0 0 1 4.5 13.5V26a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-8.5a7.5 7.5 0 0 1-3-6z" fill="var(--fg)"/></g>
 <g id="v-bun"><g transform="translate(-52 -55)"><path d="M2 47C4 18 28 2 52 2s48 16 50 45c1 9-10 11-17 6-6-5-8-12-14-15-10-5-28-5-38 0-6 3-8 10-14 15-7 5-18 3-17-6z" fill="var(--fg)"/><path d="M35 3l5 34M69 3l-5 34M11 20l16 24M93 20L77 44" stroke="var(--bg)" stroke-width="3" fill="none"/></g></g>
@@ -7,45 +10,13 @@
 <g id="v-jar"><g transform="translate(-36 -98)"><rect x="8" y="0" width="56" height="14" rx="4" fill="var(--mid)"/><path d="M12 18h48q10 6 10 18v52q0 10-10 10H12Q2 98 2 88V36q0-12 10-18z" fill="var(--fg)"/><rect x="2" y="46" width="68" height="28" fill="var(--mid)"/></g></g>
 <g id="v-cake"><g transform="translate(-50 -92)"><circle cx="50" cy="8" r="8" fill="var(--mid)"/><path d="M4 34q0-16 16-16h60q16 0 16 16v8H4z" fill="var(--fg)"/><rect x="4" y="46" width="92" height="14" fill="var(--mid)"/><rect x="4" y="64" width="92" height="28" rx="3" fill="var(--fg)"/></g></g>
 <g id="v-sticks"><g transform="translate(-49 -107)"><g fill="var(--fg)" stroke="var(--bg)" stroke-width="3"><rect x="12" y="0" width="24" height="96" rx="12" transform="rotate(-12 24 60)"/><rect x="62" y="0" width="24" height="96" rx="12" transform="rotate(12 74 60)"/><rect x="37" y="-10" width="24" height="100" rx="12"/></g><path d="M2 56h94l-9 46q-1 5-6 5H17q-5 0-6-5z" fill="var(--mid)" stroke="var(--bg)" stroke-width="3"/></g></g>
-<g id="v-shelf" font-size="18" font-weight="600" letter-spacing="-.4" text-anchor="middle" fill="var(--ink)">
-<path d="M-1600 176h3200v48h-3200z" fill="var(--shelf)"/>
-<path d="M-1600 400h3200v48h-3200z" fill="var(--shelf)"/>
-<use href="#v-sticks" x="-1440" y="176"/><rect x="-1480" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-1440" y="207">{{ day(1) }}</text>
-<use href="#v-loaf" x="-1280" y="176"/><rect x="-1320" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-1280" y="207">{{ day(2) }}</text>
-<use href="#v-bun" x="-1120" y="176"/><rect x="-1160" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-1120" y="207">{{ day(0) }}</text>
-<use href="#v-cake" x="-960" y="176"/><rect x="-1000" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-960" y="207">{{ day(1) }}</text>
-<use href="#v-muffin" x="-800" y="176"/><rect x="-840" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-800" y="207">{{ day(0) }}</text>
-<use href="#v-jar" x="-640" y="176"/><rect x="-680" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-640" y="207">{{ day(21) }}</text>
-<use href="#v-loaf" x="-480" y="176"/><rect x="-520" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-480" y="207">{{ day(2) }}</text>
-<use href="#v-bun" x="-320" y="176"/><rect x="-360" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-320" y="207">{{ day(0) }}</text>
-<use href="#v-cake" x="-160" y="176"/><rect x="-200" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-160" y="207">{{ day(1) }}</text>
-<use href="#v-milk" x="0" y="176"/><rect x="-40" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="0" y="207">{{ day(-2) }}</text>
-<use href="#v-muffin" x="160" y="176"/><rect x="120" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="160" y="207">{{ day(0) }}</text>
-<use href="#v-sticks" x="320" y="176"/><rect x="280" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="320" y="207">{{ day(1) }}</text>
-<use href="#v-loaf" x="480" y="176"/><rect x="440" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="480" y="207">{{ day(2) }}</text>
-<use href="#v-jar" x="640" y="176"/><rect x="600" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="640" y="207">{{ day(21) }}</text>
-<use href="#v-bun" x="800" y="176"/><rect x="760" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="800" y="207">{{ day(0) }}</text>
-<use href="#v-cake" x="960" y="176"/><rect x="920" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="960" y="207">{{ day(1) }}</text>
-<use href="#v-muffin" x="1120" y="176"/><rect x="1080" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="1120" y="207">{{ day(0) }}</text>
-<use href="#v-loaf" x="1280" y="176"/><rect x="1240" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="1280" y="207">{{ day(2) }}</text>
-<use href="#v-sticks" x="1440" y="176"/><rect x="1400" y="184" width="80" height="32" rx="9" fill="var(--tag)"/><text x="1440" y="207">{{ day(1) }}</text>
-<use href="#v-bun" x="-1440" y="400"/><rect x="-1480" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-1440" y="431">{{ day(0) }}</text>
-<use href="#v-jar" x="-1280" y="400"/><rect x="-1320" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-1280" y="431">{{ day(21) }}</text>
-<use href="#v-muffin" x="-1120" y="400"/><rect x="-1160" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-1120" y="431">{{ day(0) }}</text>
-<use href="#v-sticks" x="-960" y="400"/><rect x="-1000" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-960" y="431">{{ day(1) }}</text>
-<use href="#v-cake" x="-800" y="400"/><rect x="-840" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-800" y="431">{{ day(-3) }}</text>
-<use href="#v-bun" x="-640" y="400"/><rect x="-680" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-640" y="431">{{ day(0) }}</text>
-<use href="#v-muffin" x="-480" y="400"/><rect x="-520" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-480" y="431">{{ day(0) }}</text>
-<use href="#v-jar" x="-320" y="400"/><rect x="-360" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-320" y="431">{{ day(-4) }}</text>
-<use href="#v-loaf" x="-160" y="400"/><rect x="-200" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="-160" y="431">{{ day(2) }}</text>
-<use href="#v-bun" x="0" y="400"/><rect x="-40" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="0" y="431">{{ day(0) }}</text>
-<use href="#v-sticks" x="160" y="400"/><rect x="120" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="160" y="431">{{ day(1) }}</text>
-<use href="#v-cake" x="320" y="400"/><rect x="280" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="320" y="431">{{ day(-1) }}</text>
-<use href="#v-milk" x="480" y="400"/><rect x="440" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="480" y="431">{{ day(3) }}</text>
-<use href="#v-loaf" x="640" y="400"/><rect x="600" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="640" y="431">{{ day(2) }}</text>
-<use href="#v-bun" x="800" y="400"/><rect x="760" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="800" y="431">{{ day(-1) }}</text>
-<use href="#v-muffin" x="960" y="400"/><rect x="920" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="960" y="431">{{ day(0) }}</text>
-<use href="#v-jar" x="1120" y="400"/><rect x="1080" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="1120" y="431">{{ day(21) }}</text>
-<use href="#v-cake" x="1280" y="400"/><rect x="1240" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="1280" y="431">{{ day(1) }}</text>
-<use href="#v-loaf" x="1440" y="400"/><rect x="1400" y="408" width="80" height="32" rx="9" fill="var(--tag)"/><text x="1440" y="431">{{ day(2) }}</text>
-</g></defs></svg>
+<g id="v-base" font-size="18" font-weight="600" letter-spacing="-.4" text-anchor="middle" fill="var(--ink)">{% for y, goods in shop %}
+<path d="M-1600 {{ y }}h3200v48h-3200z" fill="var(--shelf)"/>{% for kind, left in goods %}{% set x = loop.index0 * 160 - 1440 %}<rect x="{{ x - 40 }}" y="{{ y + 8 }}" width="80" height="32" rx="9" fill="var(--tag)"/><text x="{{ x }}" y="{{ y + 31 }}">{{ day(left) }}</text>{% endfor %}{% endfor %}</g>
+<g id="v-shelf"><use href="#v-base"/>{% for y, goods in shop %}{% for kind, left in goods %}<use href="#v-{{ kind }}" x="{{ loop.index0 * 160 - 1440 }}" y="{{ y }}"/>{% endfor %}{% endfor %}</g>
+</defs></svg>
+
+{# Заставка: пока страница грузится, полка заполняется с краёв к середине. Последним встаёт просроченное молоко, полка уезжает на своё место, и за молоком приходит телефон (boot.js). #}
+<div class="intro" aria-hidden="true"><div class="set">
+<svg class="base" viewBox="-1600 0 3200 470" width="3200" height="470"><use href="#v-base"/></svg><i class="beam"></i>
+{% for y, goods in shop %}{% for kind, left in goods %}<svg class="g" data-x="{{ loop.index0 * 160 - 1440 }}" style="left:{{ loop.index0 * 160 - 1520 }}px;top:{{ y - 130 }}px" viewBox="-80 -130 160 132"><use href="#v-{{ kind }}"/></svg>{% endfor %}{% endfor %}
+</div></div>

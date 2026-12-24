@@ -55,3 +55,12 @@ def test_exit_leads_to_entrance(new_client):
     client = new_client()
     register(client)
     assert client.post("/logout").url.path == "/enter"
+
+
+def test_bot_pictures_exist(new_client):
+    """На эти картинки ссылается бот в n8n. Из кода сервиса их никто не зовёт, поэтому удалить их легко, а заметит это только человек в чате."""
+    client = new_client()
+    for guide, steps in {"signup": 4, "check": 6, "fix": 3, "accept": 2}.items():
+        for step in range(1, steps + 1):
+            reply = client.get(f"/static/pics/bot/{guide}-{step}.jpg?v=1")
+            assert reply.status_code == 200 and reply.headers["content-type"] == "image/jpeg", (guide, step)

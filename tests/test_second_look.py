@@ -106,6 +106,7 @@ def test_too_many_photos_at_once(new_client, monkeypatch):
     owner = owner_of(new_client)
     audit_id = start(owner)
     big = image("PNG", (900, 900)) + b"0" * guard.FORM_BYTES
+    monkeypatch.setattr(guard, "PATIENCE", 0)
     monkeypatch.setattr(guard.UPLOADS, "total", 0)
     page = owner.post(f"/app/audits/{audit_id}/1", data={"answer": "yes"}, files=upload(big))
     assert page.status_code == 503 and "слишком много фото" in page.text

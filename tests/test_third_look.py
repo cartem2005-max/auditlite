@@ -1,10 +1,14 @@
 """Находки второй проверки 24.12: общий запас фото, память, вход, место на диске."""
 import io
+import threading
+import time
+from http.client import HTTPConnection
 from urllib.parse import urlencode
 
 import pytest
+import uvicorn
 
-from app import bakery, config, db, drafter, guard, market, photos
+from app import bakery, config, db, drafter, guard, main, market, photos
 from test_flow import one, write
 from helpers import image, owner_of, quick_disk, quick_passwords, start, upload  # noqa: F401
 
@@ -49,6 +53,42 @@ def test_big_form_without_a_photo_is_refused(new_client):
     audit_id = start(owner)
     assert owner.post(f"/app/audits/{audit_id}/1", data={"answer": "yes", "x": "a" * guard.FORM_BYTES}).status_code == 413
     assert owner.post(f"/app/audits/{audit_id}/1", data={"answer": "yes"}).status_code == 200
+
+
+def test_photo_waits_for_a_free_place(new_client, monkeypatch):
+    owner = owner_of(new_client)
+    audit_id = start(owner)
+    monkeypatch.setattr(guard.UPLOADS, "total", 0)
+    threading.Timer(.5, setattr, (guard.UPLOADS, "total", 16)).start()
+    big = image() + b"\0" * guard.FORM_BYTES
+    assert owner.post(f"/app/audits/{audit_id}/1", data={"answer": "yes"}, files=upload(big)).status_code == 200
+    assert one("SELECT COUNT(*) FROM photos")[0] == 1 and guard.UPLOADS.now == {}
+
+
+@pytest.fixture
+def live(new_client):
+    """Настоящий сервер: у тестового клиента соединения нет, рваться нечему."""
+    server = uvicorn.Server(uvicorn.Config(main.app, port=0, log_level="warning", lifespan="off"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    new_client()
+    thread.start()
+    while not server.started:
+        time.sleep(.02)
+    yield server.servers[0].sockets[0].getsockname()[1]
+    server.should_exit = True
+    thread.join(5)
+
+
+@pytest.mark.parametrize("size, code, words", [(8_000_000, 503, "слишком много фото"), (15_000_000, 413, "Слишком большой файл")])
+def test_refusal_reaches_the_sender_of_a_big_file(live, monkeypatch, size, code, words):
+    """Сервер отвечал, не дочитав файл. Кто закрывает соединение после запроса, получал обрыв вместо ответа."""
+    monkeypatch.setattr(guard, "PATIENCE", 0)
+    monkeypatch.setattr(guard.UPLOADS, "total", 0)
+    line = HTTPConnection("127.0.0.1", live, timeout=20)
+    line.request("POST", "/app/audits/1/1", b"0" * size, {"Content-Type": "multipart/form-data; boundary=x", "Connection": "close"})
+    answer = line.getresponse()
+    assert answer.status == code and words in answer.read().decode()
+    line.close()
 
 
 def test_the_longest_text_fits_a_form():

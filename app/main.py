@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import hashlib
 import re
@@ -7,6 +8,7 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, time, timedelta
 from pathlib import Path
+from time import monotonic as time_now
 from typing import Annotated, BinaryIO
 from urllib.parse import quote, unquote, urlsplit
 from zoneinfo import ZoneInfo
@@ -17,6 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as AnyHttpError
+from starlette.requests import ClientDisconnect
 
 from . import backup, bakery, catalog, checklist, config, db, drafter, guard, market, photos, reader, scoring, security, service, task_rules, telegram
 from .expiry import Label
@@ -1035,14 +1038,37 @@ def broken(request: Request, _: Exception):
     return locked(request, sorry(request, 500, "Попробуйте ещё раз чуть позже."))  # эта страница идёт мимо safe_headers
 
 
+async def swallow(request: Request) -> None:
+    """Дочитываем, не сохраняя. Если ответить на полпути, соединение может порваться раньше, чем дойдёт причина отказа."""
+    if int(request.headers["content-length"]) <= 10 * guard.UPLOAD_BYTES:
+        try:
+            async for _ in request.stream():
+                pass
+        except ClientDisconnect:
+            pass
+
+
+async def seat(place: str) -> bool:
+    """Пока ждём места, тело не читаем: файл стоит у отправителя и памяти не занимает."""
+    until = time_now() + guard.PATIENCE
+    while not guard.UPLOADS.enter(place):
+        if time_now() >= until:
+            return False
+        await asyncio.sleep(.3)
+    return True
+
+
 @app.middleware("http")
 async def safe_headers(request: Request, call_next):
     if refused := guard.refusal(request):
+        if refused[0] == 413:
+            await swallow(request)
         return locked(request, sorry(request, *refused))
     if not guard.heavy(request):
         return locked(request, to_script(request, await call_next(request)))
     place = guard.visitor(request)
-    if not guard.UPLOADS.enter(place):
+    if not await seat(place):
+        await swallow(request)
         return locked(request, sorry(request, 503, guard.CROWD))
     try:
         return locked(request, to_script(request, await call_next(request)))

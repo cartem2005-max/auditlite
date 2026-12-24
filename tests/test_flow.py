@@ -1,7 +1,12 @@
 """Сквозной сценарий через настоящие страницы, как в браузере."""
-from datetime import date, timedelta
+from datetime import timedelta
 
-from app import bakery, config, db
+from app import bakery, config, db, service
+
+
+def today():
+    """Сегодня в пекарне. По часам компьютера ночью выходил бы другой день."""
+    return service.local_now("Europe/Moscow").date()
 
 
 def register(client, email="a@example.com", point="Лесная"):
@@ -73,7 +78,7 @@ def test_two_people_from_check_to_confirmation(new_client, picture):
     page = staff.post("/login", data={"email": "lesnaya", "password": "smena-hleb-3"})
     assert page.url.path == "/my" and "Всё исправлено" in page.text
 
-    base = pass_audit(client, picture, date.today() - timedelta(days=5))
+    base = pass_audit(client, picture, today() - timedelta(days=5))
     result = client.post(base + "/finish")
     assert ">50<" in result.text and "Есть опасное нарушение" in result.text and "Отправить в пекарню" in result.text
     client.post(base + "/finish")
@@ -106,7 +111,7 @@ def test_two_people_from_check_to_confirmation(new_client, picture):
 def test_fresh_products_give_full_score(new_client, picture):
     client = new_client()
     register(client)
-    base = pass_audit(client, picture, date.today() + timedelta(days=30))
+    base = pass_audit(client, picture, today() + timedelta(days=30))
     assert "Замечаний нет" in client.post(base + "/finish").text
     assert one("SELECT score FROM audits")[0] == 100
     assert one("SELECT COUNT(*) FROM tasks")[0] == 0
@@ -156,7 +161,7 @@ def test_no_ready_network_without_password(new_client):
 
 def test_first_screen_leads_to_both_entrances(new_client):
     client = new_client()
-    page = client.get("/").text
+    page = client.get("/enter").text
     assert 'href="/login?as=checker"' in page and 'href="/login?as=staff"' in page and "емо" not in page and "Войти" not in page
     assert "Вход для проверяющего" in client.get("/login?as=checker").text
     assert "Вход для пекарни" in client.post("/login?as=staff", data={"email": "x@example.com", "password": "x"}).text
@@ -242,7 +247,7 @@ def test_roles_do_not_mix(new_client, picture, monkeypatch):
 def test_new_network_is_set_up_step_by_step(new_client):
     """Регистрация, пекарни со входом, первая проверка. Без пекарен дальше не пускаем."""
     client = new_client()
-    assert 'href="/signup"' in client.get("/").text
+    assert 'href="/signup"' in client.get("/enter").text
     client.post("/signup", data={"company": "Хлеб", "name": "Пётр", "email": "p@example.com", "password": "anna-hleb-2"})
     assert client.get("/app").url.path == "/app/start"
     assert "Напишите название" in client.post("/app/points", data={"name": " ", "password": "smena-hleb-3", "start": "1"}).text
@@ -253,8 +258,9 @@ def test_new_network_is_set_up_step_by_step(new_client):
         assert page.url.path == "/app/start" and f"Логин: {login}<" in page.text and "Готово" in page.text
 
     page = client.post("/app/start/done")
-    client.post("/app/start/done")
-    assert page.url.path == "/app" and "Всё готово, можно проверять" in page.text
+    assert page.url.path == "/app/checklist/about" and "Взять готовый на 20 пунктов" in page.text
+    assert client.post("/app/start/done").url.path == "/app"  # второе нажатие
+    assert "Всё готово, можно проверять" in client.get("/app").text
     assert one("SELECT COUNT(*) FROM templates")[0] == 1
 
 
@@ -333,7 +339,7 @@ def test_person_chooses_which_bakery_to_check(new_client):
     assert "Какую пекарню проверить?" not in client.get("/app").text
     client.post("/app/points", data={"name": "Мира, 18", "password": "mira-hleb-4"})
     page = client.get("/app").text
-    assert "Какую пекарню проверить?" in page and "пекарен: 2" in page
+    assert "Какую пекарню проверить?" in page and "2 пекарни" in page
     client.post("/app/audits", data={"point_id": 2, "template_id": 1})
     assert one("SELECT point_id FROM audits")[0] == 2
 
@@ -342,7 +348,7 @@ def test_main_screen_counts_accepted_fixes(new_client, picture):
     """Исправления приняты: главный экран показывает пекарню такой, какая она сейчас."""
     client, staff = new_client(), new_client()
     register(client)
-    base = pass_audit(client, picture, date.today() - timedelta(days=5))
+    base = pass_audit(client, picture, today() - timedelta(days=5))
     client.post(base + "/finish")
     client.post(base + "/send")
     assert ">50" in client.get("/app").text and "Одна пекарня требует внимания" in client.get("/app").text

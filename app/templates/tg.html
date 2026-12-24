@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Вход из Telegram{% endblock %}
+{% block main %}
+<form id="tg" method="post" action="{{ url('/tg') }}"><input type="hidden" name="data"><input type="hidden" name="to" value="{{ to }}"></form>
+<div class="grow"></div>
+<h1 id="tgsay">Открываем</h1>
+<div id="tgno" hidden><p class="mut">Эта страница работает только внутри Telegram. Нажмите «Открыть» в чате с ботом.</p>
+<a class="btn" href="{{ bot_link() }}">Перейти к боту</a><a class="lnk" href="{{ url('/enter') }}">Войти по паролю</a></div>
+<div class="grow"></div>
+{% endblock %}
+{% block script %}<script src="{{ url('/static/tg.js') }}"></script>{% endblock %}

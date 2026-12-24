@@ -10,7 +10,7 @@
 <p class="mut" style="margin-top:12px">Прислали: {{ point.name }}</p>
 <div class="grow"></div>
 <div class="pair" style="margin-top:22px"><button class="btn no" type="button" data-open="back">{{ ui.icon("left") }}Вернуть</button>
-<form method="post" action="{{ url('/app/tasks/%d/accept' % task.id) }}"><button class="btn">Принять{{ ui.icon("right") }}</button></form></div>
+<form method="post" action="{{ url('/app/tasks/%d/accept' % task.id) }}"><input type="hidden" name="photo" value="{{ after[-1].id }}"><button class="btn">Принять{{ ui.icon("right") }}</button></form></div>
 {% else %}
 <div style="margin-top:14px"><div class="fact"><span>Кто исправляет</span><b>{{ point.name }}</b></div>
 <div class="fact"><span>Срок</span><b class="{{ 'hot' if task.overdue else '' }}">{{ task.due_at|moment }}</b></div>

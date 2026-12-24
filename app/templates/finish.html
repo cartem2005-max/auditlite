@@ -1,11 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Завершить проверку{% endblock %}
-{% block before %}{{ ui.checker(2) }}{% endblock %}
+{% block before %}{{ ui.checker(2) }}
+<div class="top">{{ ui.back("/app", "Продолжить позже") }}</div>{% endblock %}
 {% block main %}
-<h1>{{ "Осталось доделать: %d" % left|length if left else "Всё отвечено" }}</h1>
-<p class="mut">Любой ответ можно поменять, нажмите на него</p>
+<h1>{{ "Осталось доделать: %d" % left|length if left else "Всё отмечено" }}</h1>
+<p class="mut">Отметку можно поменять, нажмите на неё</p>
 <ul class="rows">{% for i in items %}
 <li><a class="row" href="{{ url('/app/audits/%d/%d' % (audit.id, i.pos)) }}">{% if loop.index0 in left %}<i class="dot"></i>{% endif %}<span><b>{{ i.question }}</b><small class="{{ 'hot' if loop.index0 in left else '' }}">{% if loop.index0 in left %}{{ left[loop.index0]|capitalize }}{% else %}{{ {"yes": "Да", "no": "Нет, минус %d, будет задача" % i.points, "na": "Здесь этого нет"}[i.answer] }}{% endif %}</small></span></a></li>{% endfor %}</ul>
 <div class="grow"></div>
-{% if left %}<a class="btn" style="margin-top:24px" href="{{ url('/app/audits/%d/%d' % (audit.id, (left.keys()|list)[0] + 1)) }}">Доделать</a>{% else %}<form method="post"><button class="btn" style="margin-top:24px">Завершить проверку</button></form>{% endif %}
+{% if left %}<div class="dock"><a class="btn" href="{{ url('/app/audits/%d/%d' % (audit.id, (left.keys()|list)[0] + 1)) }}">Доделать</a></div>{% else %}<div class="dock"><form method="post"><button class="btn">Завершить проверку</button></form></div>{% endif %}
+<button class="lnk" type="button" data-open="drop">Удалить проверку</button>
+<dialog id="drop" aria-labelledby="droph"><h2 id="droph" tabindex="-1" autofocus>Удалить проверку?</h2><p class="mut" style="margin-top:8px">Отметки и фото вернуть не получится</p><form method="post" action="{{ url('/app/audits/%d/delete' % audit.id) }}"><button class="btn no">Удалить</button></form><button class="lnk" type="button" data-close>Отмена</button></dialog>
 {% endblock %}

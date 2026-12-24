@@ -5,7 +5,7 @@ import pytest
 
 from app import config, reader
 from app.expiry import Label, with_year
-from test_flow import one, register
+from test_flow import one, register, today
 
 EMPTY = dict(product=None, use_by_date=None, use_by_time=None, made_date=None, made_time=None,
              shelf_life_value=None, shelf_life_unit=None)
@@ -51,7 +51,7 @@ def at_expiry(new_client, picture, monkeypatch):
 
 def test_expired_product_from_photo(at_expiry):
     client, shoot, calls = at_expiry
-    day = date.today() - timedelta(days=2)
+    day = today() - timedelta(days=2)
     page = shoot(reader.Result("found", Label(use_by=day.isoformat()), "Сливки 33 %", "ГОДЕН ДО", 100, 20, 900))
     assert "Просрочено на 2 дня" in page and "На упаковке: ГОДЕН ДО" in page and "Верно, есть просрочка" in page
     assert tuple(one("SELECT source, state FROM expiry_reads")) == ("ai", "expired")
@@ -66,7 +66,7 @@ def test_failure_leaves_manual_input(at_expiry):
     page = shoot(reader.Result("failed"))
     assert "Не получилось прочитать" in page and 'type="date"' in page
     assert "слишком далеко" in shoot(reader.Result("found", Label(use_by="2001-01-01"), "", "01.01.01"))
-    assert "В сроке" in client.post("/app/audits/1/4/expiry", data={"use_by": (date.today() + timedelta(days=9)).isoformat()}).text
+    assert "В сроке" in client.post("/app/audits/1/4/expiry", data={"use_by": (today() + timedelta(days=9)).isoformat()}).text
 
 
 def test_daily_limit_stops_calls(at_expiry, monkeypatch):
@@ -84,7 +84,7 @@ def test_missing_year_is_the_nearest_one(printed, today, full):
 
 
 def test_short_life_label_without_year():
-    day = date.today()
+    day = today()
     got = reader.to_result(reading(status="found", raw_text=f"Изготовлено {day:%d.%m} 09:30 Срок годности 24 часа", made_date=f"{day:%m-%d}",
                                    made_time="09:30", shelf_life_value=24, shelf_life_unit="hours"))
     assert got.label.made == day.isoformat() and got.label.life == 24

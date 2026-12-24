@@ -4,7 +4,7 @@
 {% block before %}{{ ui.staff(1 if todo else 3 if waiting else 4) }}{% endblock %}
 {% block main %}
 {% if todo %}
-<p class="mut">{{ point.name }}, проверка {{ audit.finished_at|day }}</p>
+<p class="mut">{{ point.name }}, проверка {{ audit.finished_at|day(point.tz) }}</p>
 {{ ui.score(audit.score) }}
 <h1 style="font-size:27px">{% if todo|length == tasks|length %}Замечаний: {{ tasks|length }}{% else %}Осталось исправить: {{ todo|length }}{% endif %}</h1>
 {% else %}

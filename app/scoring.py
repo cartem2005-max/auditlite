@@ -37,7 +37,7 @@ def problems(items: list[Item]) -> list[tuple[int, str]]:
     found = []
     for n, item in enumerate(items):
         if item.answer not in ANSWERS:
-            found.append((n, "нет ответа"))
+            found.append((n, "не отмечено"))
         elif item.need_photo and not item.has_photo and item.answer != NA:
             found.append((n, "нет фото"))
     return found

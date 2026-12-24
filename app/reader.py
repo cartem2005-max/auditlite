@@ -78,13 +78,16 @@ def enabled() -> bool:
     return bool(config.ANTHROPIC_API_KEY)
 
 
+MONTHS = ("янв jan", "фев feb", "мар mar", "апр apr", "май мая may", "июн jun", "июл jul", "авг aug", "сен sep", "окт oct", "ноя nov", "дек dec")
+
+
 def seen(date: str, raw: str) -> bool:
-    """Защита от выдуманной даты: её цифры обязаны стоять в тексте, который ИИ сам переписал с упаковки."""
+    """Защита от выдуманной даты: день, месяц и год обязаны стоять в тексте, который ИИ сам переписал с упаковки."""
     digits = "".join(re.findall(r"\d", raw))
     parts = date.split("-")
-    if len(date) == 5:  # года на упаковке нет
-        return all(str(int(p)) in digits for p in parts)
-    return parts[0][2:] in digits and all(str(int(p)) in digits for p in parts[2:])
+    year, month, day = ([""] + parts if len(date) == 5 else parts + [""])[:3]  # на упаковке может не быть года или дня
+    named = any(word in raw.lower() for word in MONTHS[int(month) - 1].split())
+    return year[2:] in digits and (named or str(int(month)) in digits) and (not day or str(int(day)) in digits)
 
 
 def to_result(reading: Reading, **spent) -> Result:
@@ -123,7 +126,7 @@ def _ask(jpeg: bytes, model: str | None) -> Result:
     except anthropic.APIStatusError as error:
         log.warning("Claude ответил ошибкой %s", error.status_code)
         return Result("failed", ms=int((time.monotonic() - started) * 1000))
-    except (anthropic.APIConnectionError, ValidationError, ValueError) as error:
+    except (anthropic.APIError, ValidationError, ValueError) as error:
         log.warning("Чтение не удалось: %s", type(error).__name__)
         return Result("failed", ms=int((time.monotonic() - started) * 1000))
     spent = {"tokens_in": reply.usage.input_tokens, "tokens_out": reply.usage.output_tokens,

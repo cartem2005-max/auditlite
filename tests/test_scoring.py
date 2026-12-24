@@ -22,7 +22,7 @@ def test_nothing_to_score():
 
 def test_cannot_finish_without_answer_or_photo():
     items = [Item(5), Item(5, YES, need_photo=True), Item(5, NA, need_photo=True), Item(5, NO)]
-    assert problems(items) == [(0, "нет ответа"), (1, "нет фото")]
+    assert problems(items) == [(0, "не отмечено"), (1, "нет фото")]
 
 
 def test_critical_is_bad_at_any_score():

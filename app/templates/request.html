@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Заявка{% endblock %}
+{% block before %}<div class="top">{{ ui.back("/", "Назад") }}</div>{% endblock %}
+{% block main %}
+<h1>Оставить заявку</h1>
+<p class="mut">Оставьте контакт, поможем завести пекарни и пройти первую проверку</p>
+<form method="post" action="{{ url('/request') }}" data-lead>
+<input type="hidden" name="source">
+<div class="trap" aria-hidden="true"><label>Сайт<input name="site" tabindex="-1" autocomplete="off"></label></div>
+<label>Как к вам обращаться<input name="name" required maxlength="80" autocomplete="name" value="{{ name or '' }}"></label>
+<label>Телефон, Telegram или почта<input name="contact" required maxlength="80" autocomplete="tel" autocapitalize="none" spellcheck="false" value="{{ contact or '' }}"></label>
+<fieldset class="pick"><legend>Сколько у вас пекарен</legend>{% for s in sizes %}<label><input type="radio" name="size" value="{{ s }}" required {{ "checked" if s == size }}><span>{{ s }}</span></label>{% endfor %}</fieldset>
+<label class="agree"><input type="checkbox" name="agree" value="1" required><span>Согласен на обработку данных. <a href="{{ url('/privacy') }}" target="_blank">Что с ними будет</a></span></label>
+<div class="grow"></div>
+<button class="btn" style="margin-top:24px"><span data-wait="Отправляю">Оставить заявку</span></button>
+</form>
+{% endblock %}
+{% block script %}<script src="{{ url('/static/steps.js') }}" data-to="{{ url('/step') }}"></script>{% endblock %}

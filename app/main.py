@@ -1,25 +1,30 @@
+import base64
 import hashlib
+import re
+import secrets
 import sqlite3
 import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlsplit
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as AnyHttpError
 
-from . import backup, bakery, config, db, guard, photos, reader, scoring, security, service, task_rules
+from . import backup, bakery, catalog, checklist, config, db, drafter, guard, market, photos, reader, scoring, security, service, task_rules, telegram
 from .expiry import Label
 from .pictures import picture
 
 HERE = Path(__file__).parent
 COOKIE = "sid"
+TICKET = "tg"  # кто открыл сервис из бота, пока он вводит пароль
 SAID = "said"  # почему не получилось: показываем один раз на следующей странице
 POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
           "font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; form-action 'self'; "
@@ -35,15 +40,19 @@ def url(path: str) -> str:
     return config.BASE_PATH + path + (f"?v={VERSION}" if path.startswith("/static/") else "")
 
 
-def short_date(value: str | None) -> str:
-    return datetime.fromisoformat(value).strftime("%d.%m.%Y") if value else ""
+def short_date(value: str | None, tz: str = "Europe/Moscow") -> str:
+    """Моменты в базе по Гринвичу, сроки годности по местному. Первые переводим: ночью в Москве уже завтра."""
+    if not value:
+        return ""
+    moment = datetime.fromisoformat(value)
+    return (moment.astimezone(ZoneInfo(tz)) if moment.tzinfo else moment).strftime("%d.%m.%Y")
 
 
 def short_time(value: str | None) -> str:
     return datetime.fromisoformat(value).strftime("%d.%m, %H:%M") if value else ""
 
 
-view.env.globals.update(url=url, picture=picture, app_name=config.APP_NAME, weak=security.WEAK)
+view.env.globals.update(url=url, picture=picture, app_name=config.APP_NAME, weak=security.WEAK, bot_link=telegram.bot_link)
 view.env.filters.update(day=short_date, moment=short_time)
 
 
@@ -54,8 +63,12 @@ async def lifespan(_: FastAPI):
     bakery.ready_network()
     stop = threading.Event()
     threading.Thread(target=backup.every_day, args=(stop,), daemon=True).start()
+    threading.Thread(target=market.postman, args=(stop,), daemon=True).start()
+    if telegram.enabled():
+        threading.Thread(target=telegram.postman, args=(stop,), daemon=True).start()
     yield
     stop.set()
+    market.bell.set()
 
 
 app = FastAPI(title=config.APP_NAME, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None,
@@ -81,12 +94,15 @@ Said = Annotated[str, Depends(said)]
 
 class GoTo(Exception):
     """Сюда нельзя: не вошёл или зашёл не в свою роль. Отправляем туда, где можно."""
+    def __init__(self, path: str, lost: str):
+        super().__init__(path)
+        self.lost = lost  # что сказать, если человек в этот момент что-то отправлял
 
 
 def account(request: Request, con: Db) -> sqlite3.Row:
     who = security.session_account(con, request.cookies.get(COOKIE))
     if not who:
-        raise GoTo("/login")
+        raise GoTo("/login", "Вы вышли из учётки, последнее действие не сохранилось. Войдите снова")
     return who
 
 
@@ -96,7 +112,7 @@ Account = Annotated[sqlite3.Row, Depends(account)]
 def only(role: str):
     def check(who: Account) -> sqlite3.Row:
         if who["role"] != role:
-            raise GoTo(HOME[who["role"]])
+            raise GoTo(HOME[who["role"]], "В этом браузере уже вошли под другой учёткой, последнее действие не сохранилось")
         return who
     return Annotated[sqlite3.Row, Depends(check)]
 
@@ -126,9 +142,9 @@ def refuse(con: sqlite3.Connection, path: str, error: Exception) -> RedirectResp
     return go(path, str(error))
 
 
-def signed_in(con: sqlite3.Connection, user_id: int, role: str, path: str = "") -> RedirectResponse:
+def signed_in(con: sqlite3.Connection, user_id: int, role: str, path: str = "", chat_id: int | None = None) -> RedirectResponse:
     response = go(path or HOME[role])
-    response.set_cookie(COOKIE, security.open_session(con, user_id), max_age=security.SESSION_DAYS * 86400,
+    response.set_cookie(COOKIE, security.open_session(con, user_id, chat_id), max_age=security.SESSION_DAYS * 86400,
                         httponly=True, samesite="lax", secure=config.COOKIE_SECURE, path=config.BASE_PATH or "/")
     return response
 
@@ -162,8 +178,86 @@ def health(con: Db):
 
 
 @web.get("/")
-def landing(request: Request):
-    return page(request, "landing.html")
+def site(request: Request):
+    """Реклама ведёт только к заявке. Вход в сервис живёт отдельно, на /enter."""
+    return page(request, "site.html", quiz=market.QUIZ, features=market.FEATURES, base=len(catalog.BASE), sizes=market.SIZES,
+                leads=bool(config.LEADS_OWNER), bot=config.TG_BOT_NAME)
+
+
+@web.get("/enter")
+def enter(request: Request):
+    return page(request, "enter.html")
+
+
+# --- заявка с сайта ---
+
+@web.post("/step", status_code=204)
+def step(request: Request, con: Db, name: Annotated[str, Form()], source: Annotated[str, Form()] = ""):
+    """Шаг воронки присылает сама страница: роботы скриптов почти не запускают. Своих, кто уже вошёл, не считаем."""
+    place = guard.visitor(request)
+    if COOKIE not in request.cookies and guard.STEP_ANY.hit(place):
+        market.step(con, name, source, place)
+    return Response(status_code=204)
+
+
+def leads_open() -> None:
+    if not config.LEADS_OWNER:  # человек должен видеть, кому отдаёт контакт
+        raise HTTPException(404)
+
+
+@web.get("/request", dependencies=[Depends(leads_open)])
+def request_form(request: Request):
+    return page(request, "request.html", sizes=market.SIZES)
+
+
+@web.post("/request", dependencies=[Depends(leads_open)])
+def request_save(request: Request, con: Db, after: BackgroundTasks, name: Annotated[str, Form()] = "", contact: Annotated[str, Form()] = "",
+                 size: Annotated[str, Form()] = "", agree: Annotated[bool, Form()] = False, source: Annotated[str, Form()] = "",
+                 site: Annotated[str, Form()] = ""):
+    if site:  # поле спрятано, его заполняют только роботы
+        return go("/request/done")
+    busy = not guard.LEAD.hit(guard.visitor(request))
+    try:
+        if busy:
+            raise service.ServiceError(guard.WAIT)
+        market.add_lead(con, name, contact, size, agree, source)
+    except service.ServiceError as error:
+        return page(request, "request.html", 429 if busy else 400, sizes=market.SIZES, error=str(error), name=name[:80], contact=contact[:80], size=size)
+    after.add_task(market.bell.set)  # к этому моменту заявка уже записана
+    return go("/request/done")
+
+
+@web.get("/request/done", dependencies=[Depends(leads_open)])
+def request_done(request: Request):
+    return page(request, "message.html", title="Заявка у нас", text="Напишем или позвоним по контакту, который вы оставили.")
+
+
+@web.get("/privacy", dependencies=[Depends(leads_open)])
+def privacy(request: Request):
+    return page(request, "privacy.html", owner=config.LEADS_OWNER, days=market.KEEP_DAYS, bot=config.TG_BOT_NAME)
+
+
+def typed_password(request: Request) -> bytes:
+    """Пароль из окна браузера. Разбираем сами: готовый разбор не понимает логин, набранный по-русски."""
+    kind, _, coded = request.headers.get("authorization", "").partition(" ")
+    try:
+        return base64.b64decode(coded).partition(b":")[2] if kind.lower() == "basic" else b""
+    except ValueError:
+        return b""
+
+
+@web.get("/numbers")
+def numbers(request: Request, con: Db):
+    if not config.NUMBERS_PASSWORD:
+        raise HTTPException(404)
+    password, place = typed_password(request), guard.visitor(request)
+    if password:
+        if not guard.NUMBERS.hit(place):
+            return sorry(request, 429, guard.WAIT)
+        if secrets.compare_digest(password, config.NUMBERS_PASSWORD.encode()):
+            guard.NUMBERS.forget(place)
+            return page(request, "numbers.html", **market.numbers(con))
+    return Response("Нужен пароль", 401, {"WWW-Authenticate": 'Basic realm="numbers", charset="UTF-8"'})
 
 
 @web.get("/signup")
@@ -192,76 +286,180 @@ def signup(request: Request, con: Db, company: Annotated[str, Form()], name: Ann
 
 
 @web.get("/login")
-def login_form(request: Request, con: Db, role: Role = ""):
+def login_form(request: Request, con: Db, error: Said, role: Role = ""):
     who = security.session_account(con, request.cookies.get(COOKIE))
-    return go(HOME[who["role"]]) if who else page(request, "auth.html", mode="login", role=role)
+    if who:
+        other = role in HOME and role != who["role"]
+        return go(HOME[who["role"]], error or (f"Вы уже вошли: {who['user_name']}. Чтобы войти под другой учёткой, сначала выйдите" if other else ""))
+    return page(request, "auth.html", mode="login", role=role, error=error)
 
 
 @web.post("/login")
 def login(request: Request, con: Db, email: Annotated[str, Form()], password: Annotated[str, Form()], role: Role = ""):
+    typed = email.strip().lower()
     email, place = service.typed_login(email), guard.visitor(request)
     if not guard.login_allowed(email, place):
         return page(request, "auth.html", 429, mode="login", role=role, error=guard.WAIT, email=email)
     user = con.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
-    if not security.check_password(password, user["password_hash"] if user else security.NOBODY) or not user:
-        return page(request, "auth.html", 400, mode="login", role=role, error="Логин или пароль не подходят" if role == service.STAFF else "Почта или пароль не подходят", email=email)
+    secret = user["password_hash"] if user else security.NOBODY
+    fits = security.check_password(password, secret) or (password != password.strip() and security.check_password(password.strip(), secret))
+    if not fits or not user:
+        error = "Логин или пароль не подходят. Логин наберите точно, как прислал управляющий" if role == service.STAFF else "Почта или пароль не подходят"
+        if email != typed:  # пекарен с таким названием может быть несколько, у каждой свой логин
+            error = "Не подходит. Вместо названия наберите логин латинскими буквами, его даёт управляющий"
+        return page(request, "auth.html", 400, mode="login", role=role, error=error, email=email)
     guard.login_done(email, place)
-    return signed_in(con, user["id"], user["role"])
+    return signed_in(con, user["id"], user["role"], "/tg/connect" if ticket_of(request) else "")
 
 
 @web.post("/logout")
 def logout(request: Request, con: Db):
+    telegram.unlink(con, security.session_chat(con, request.cookies.get(COOKIE)))  # вышли в самом Telegram: туда больше не пишем
     security.close_session(con, request.cookies.get(COOKIE))
-    response = go("/")
+    response = go("/enter")
     response.delete_cookie(COOKIE, path=config.BASE_PATH or "/")
+    return response
+
+
+# --- вход из бота ---
+
+def ticket_of(request: Request) -> dict | None:
+    return telegram.unpack(request.cookies.get(TICKET)) if telegram.enabled() else None
+
+
+def bot_on() -> None:
+    if not telegram.enabled():
+        raise HTTPException(404)
+
+
+def inside(path: str, role: str) -> str:
+    """Куда вела кнопка в сообщении. Только свои страницы и только своей роли."""
+    return path if re.fullmatch(HOME[role] + r"(/[a-z0-9]+)*", path) else HOME[role]
+
+
+@web.get("/tg", dependencies=[Depends(bot_on)])
+def tg_page(request: Request, to: str = ""):
+    """Кто открыл, Telegram кладёт в адрес после решётки, до сервера это доходит только через скрипт страницы."""
+    return page(request, "tg.html", to=to[:100])
+
+
+@web.post("/tg", dependencies=[Depends(bot_on)])
+def tg_open(request: Request, con: Db, data: Annotated[str, Form()] = "", to: Annotated[str, Form()] = ""):
+    who = telegram.person(data)
+    if not who:
+        return go("/login", "Telegram не подтвердил, кто вы. Закройте окно и нажмите «Открыть» в боте ещё раз")
+    me, mine = security.session_account(con, request.cookies.get(COOKIE)), telegram.owner(con, who["id"])
+    if mine and not me:
+        return signed_in(con, mine["id"], mine["role"], inside(to, mine["role"]), who["id"])
+    if mine:  # уже вошли. Если под другой учёткой, молча не переключаем
+        return go(inside(to, me["role"]) if mine["id"] == me["user_id"] else HOME[me["role"]])
+    response = go("/tg/connect" if me else "/enter")
+    response.set_cookie(TICKET, telegram.pack(who, to[:100]), max_age=telegram.FRESH, httponly=True, samesite="lax",
+                        secure=config.COOKIE_SECURE, path=config.BASE_PATH or "/")
+    return response
+
+
+@web.get("/tg/connect", dependencies=[Depends(bot_on)])
+def tg_ask(request: Request, me: Account):
+    """Спрашиваем и показываем имя: по чужой ссылке сюда мог попасть чужой Telegram."""
+    who = ticket_of(request)
+    return page(request, "tg_connect.html", me=me, who=who, home=HOME[me["role"]]) if who else go(HOME[me["role"]])
+
+
+@web.post("/tg/connect", dependencies=[Depends(bot_on)])
+def tg_connect(request: Request, con: Db, me: Account):
+    who = ticket_of(request)
+    if who:
+        telegram.link(con, who["id"], me["user_id"])
+        security.set_session_chat(con, request.cookies.get(COOKIE), who["id"])
+        telegram.hello(con, who["id"], me["user_name"], me["role"])
+    response = go(inside(who["to"], me["role"]) if who else HOME[me["role"]])
+    response.delete_cookie(TICKET, path=config.BASE_PATH or "/")
     return response
 
 
 # --- кабинет ---
 
 @web.get("/app/start")
-def start_points(request: Request, con: Db, company: Company, error: Said):
+def start_points(request: Request, con: Db, company: Company, error: Said, name: str = ""):
     """Подключение новой сети: сначала пекарни, потом первая проверка."""
-    return page(request, "start.html", company=company, points=service.point_list(con, company["id"]), error=error)
+    return page(request, "start.html", company=company, points=service.point_list(con, company["id"]), error=error, typed=name[:80])
 
 
 @web.post("/app/start/done")
-def start_done(con: Db, company: Company, name: Annotated[str, Form()] = "", password: Annotated[str, Form()] = ""):
+def start_done(con: Db, company: Company, name: Annotated[str, Form()] = "", password: Annotated[str, Form()] = "",
+               tz: Annotated[str, Form()] = ""):
     if name.strip() or password:  # пекарню вписали и сразу нажали «Готово»: она не должна пропасть
         try:
-            service.add_point(con, company["id"], name, service.new_password(password))
+            service.add_point(con, company["id"], name, service.new_password(password), tz)
         except service.ServiceError as error:
-            return refuse(con, "/app/start", error)
+            return refuse(con, f"/app/start?name={quote(name.strip()[:80])}", error)
     db.lock(con)
     if not con.execute("SELECT 1 FROM templates WHERE company_id=?", (company["id"],)).fetchone():
         service.create_template(con, company["id"], bakery.CHECKLIST_NAME, bakery.CHECKLIST)
+        return go("/app/checklist/about")
     return go("/app")
 
 
 @web.get("/app")
-def dashboard(request: Request, con: Db, company: Company, error: Said):
+def dashboard(request: Request, con: Db, company: Company, error: Said, name: str = ""):
     templates = con.execute("SELECT * FROM templates WHERE company_id=? AND status='ready' ORDER BY id",
                             (company["id"],)).fetchall()
-    unfinished = con.execute(
-        "SELECT a.id, p.name FROM audits a JOIN points p ON p.id=a.point_id WHERE a.company_id=? AND a.finished_at IS NULL "
-        "ORDER BY a.id DESC LIMIT 1", (company["id"],)).fetchone()
     points, work = service.summary(con, company["id"]), service.in_work(con, company["id"])
     if not points:
         return go("/app/start")
-    return page(request, "dashboard.html", company=company, points=points, following=service.oldest(points),
+    questions = con.execute("SELECT COUNT(*) FROM template_items WHERE template_id=?", (templates[0]["id"],)).fetchone()[0] if templates else 0
+    return page(request, "dashboard.html", company=company, questions=questions, draft=checklist.find(con, company["id"], "draft"), points=points, following=service.oldest(points),
                 order=sorted(points, key=lambda p: p["audited"] or ""),
                 unsent=[a for a in work if not a["sent_at"]], review=[a for a in work if a["review"]],
-                templates=templates, unfinished=unfinished, error=error)
+                templates=templates, unfinished=service.unfinished(con, company["id"]), error=error, typed=name[:80],
+                bot=telegram.offer(con, company["user_id"]))
+
+
+def email_of(con: sqlite3.Connection, user_id: int) -> str:
+    return con.execute("SELECT email FROM users WHERE id=?", (user_id,)).fetchone()["email"]
+
+
+@web.get("/app/me")
+def me_page(request: Request, con: Db, company: Company, error: Said, done: bool = False):
+    return page(request, "me.html", email=email_of(con, company["user_id"]), shared=company["is_demo"], error=error, done=done)
+
+
+@web.post("/app/me/password")
+def my_password(request: Request, con: Db, company: Company, current: Annotated[str, Form()], password: Annotated[str, Form()]):
+    email, place = email_of(con, company["user_id"]), guard.visitor(request)
+    if not guard.login_allowed(email, place):  # подбирать пароль здесь не легче, чем на входе
+        return go("/app/me", guard.WAIT)
+    chat_id = security.session_chat(con, request.cookies.get(COOKIE))
+    try:
+        service.set_own_password(con, company["user_id"], current, password)
+    except service.ServiceError as error:
+        if not isinstance(error, service.WrongPassword):  # старый пароль верный, это свой человек
+            guard.login_done(email, place)
+        return refuse(con, "/app/me", error)
+    guard.login_done(email, place)
+    if chat_id:  # пароль сменили прямо в Telegram, этот оставляем
+        telegram.link(con, chat_id, company["user_id"])
+    return signed_in(con, company["user_id"], company["role"], "/app/me?done=1", chat_id)
 
 
 @web.post("/app/points")
 def add_point(con: Db, company: Company, name: Annotated[str, Form()], password: Annotated[str, Form()],
-              start: Annotated[bool, Form()] = False):
+              start: Annotated[bool, Form()] = False, tz: Annotated[str, Form()] = ""):
     try:
-        point_id = service.add_point(con, company["id"], name, service.new_password(password))
+        point_id = service.add_point(con, company["id"], name, service.new_password(password), tz)
     except service.ServiceError as error:
-        return refuse(con, "/app/start" if start else "/app", error)
+        return refuse(con, ("/app/start" if start else "/app") + f"?name={quote(name.strip()[:80])}", error)
     return go("/app/start" if start else f"/app/points/{point_id}")
+
+
+@web.post("/app/points/{point_id}/name")
+def point_name(con: Db, company: Company, point_id: int, name: Annotated[str, Form()] = ""):
+    try:
+        service.rename_point(con, own(con, "point_list", point_id, company["id"]), name)
+    except service.ServiceError as error:
+        return refuse(con, f"/app/points/{point_id}", error)
+    return go(f"/app/points/{point_id}")
 
 
 @web.post("/app/points/{point_id}/password")
@@ -282,6 +480,107 @@ def add_bakery_template(con: Db, company: Company):
     return go("/app")
 
 
+# --- чек-лист ---
+
+LIST = "/app/checklist"
+
+
+def change_list(con: sqlite3.Connection, action, *args, back: str = LIST, done: str = LIST) -> RedirectResponse:
+    try:
+        action(con, *args)
+    except service.ServiceError as error:
+        return refuse(con, back, error)
+    return go(done)
+
+
+def own_question(con: sqlite3.Connection, item_id: int, company_id: int) -> sqlite3.Row:
+    item = checklist.item_of(con, company_id, item_id)
+    if not item:
+        raise HTTPException(404)
+    return item
+
+
+@web.get(LIST)
+def checklist_page(request: Request, con: Db, company: Company, error: Said):
+    return page(request, "checklist.html", company=company, error=error, **checklist.overview(con, company["id"]))
+
+
+@web.get(LIST + "/about")
+def about_page(request: Request, con: Db, company: Company, error: Said):
+    template = checklist.find(con, company["id"], "draft") or checklist.find(con, company["id"], "ready")
+    first = not con.execute("SELECT 1 FROM audits WHERE company_id=?", (company["id"],)).fetchone() and not (template and template["about"])
+    return page(request, "about.html", company=company, about=template["about"] if template else "", first=first, limit=drafter.MAX_ABOUT, error=error)
+
+
+@web.post(LIST + "/about")
+def tell_about(con: Db, company: Company, about: Annotated[str, Form()] = ""):
+    try:
+        trouble = checklist.describe(con, company["id"], about)
+    except service.ServiceError as error:
+        return refuse(con, LIST + "/about", error)
+    return go(LIST, trouble)
+
+
+@web.post(LIST + "/features/{key}")
+def set_feature(con: Db, company: Company, key: str, has: Annotated[bool, Form()]):
+    return change_list(con, checklist.set_feature, company["id"], key, has, done=LIST + "#have")
+
+
+@web.post(LIST + "/restore/{key}")
+def restore_question(con: Db, company: Company, key: str):
+    return change_list(con, checklist.restore, company["id"], key)
+
+
+@web.get(LIST + "/items/new")
+def new_question(request: Request, company: Company, error: Said, text: str = ""):
+    return page(request, "item.html", company=company, item=None, base=None, text=text[:140], sections=catalog.SECTIONS, error=error)
+
+
+@web.get(LIST + "/items/{item_id}")
+def question_page(request: Request, con: Db, company: Company, item_id: int, error: Said):
+    item = own_question(con, item_id, company["id"])
+    return page(request, "item.html", company=company, item=item, base=catalog.ITEMS.get(item["key"]), text=item["question"],
+                sections=catalog.SECTIONS, error=error)
+
+
+class Question:
+    """Поля одного вопроса из формы. Если что-то не заполнено, словами отвечает checklist.save_item."""
+    def __init__(self, question: Annotated[str, Form()] = "", section: Annotated[str, Form()] = "", points: Annotated[int, Form()] = 0,
+                 need_photo: Annotated[bool, Form()] = False, expiry: Annotated[bool, Form()] = False, said: Annotated[str, Form()] = ""):
+        self.all = (question, section, points, need_photo, expiry, said)
+
+
+@web.post(LIST + "/items/new")
+def add_question(con: Db, company: Company, form: Annotated[Question, Depends()]):
+    return change_list(con, checklist.save_item, company["id"], None, *form.all, back=f"{LIST}/items/new?text={quote(form.all[0][:140])}")
+
+
+@web.post(LIST + "/items/{item_id}")
+def save_question(con: Db, company: Company, item_id: int, form: Annotated[Question, Depends()]):
+    item = own_question(con, item_id, company["id"])
+    return change_list(con, checklist.save_item, company["id"], item, *form.all, back=f"{LIST}/items/{item_id}")
+
+
+@web.post(LIST + "/items/{item_id}/delete")
+def delete_question(con: Db, company: Company, item_id: int):
+    return change_list(con, checklist.delete_item, company["id"], own_question(con, item_id, company["id"]), back=f"{LIST}/items/{item_id}")
+
+
+@web.post(LIST + "/save")
+def save_list(con: Db, company: Company):
+    return change_list(con, checklist.publish, company["id"], done="/app")
+
+
+@web.post(LIST + "/discard")
+def discard_list(con: Db, company: Company):
+    return change_list(con, checklist.discard, company["id"])
+
+
+@web.post(LIST + "/reset")
+def reset_list(con: Db, company: Company):
+    return change_list(con, checklist.reset, company["id"])
+
+
 @web.get("/app/points/{point_id}")
 def point_page(request: Request, con: Db, company: Company, point_id: int, error: Said):
     point = own(con, "point_list", point_id, company["id"])
@@ -290,7 +589,7 @@ def point_page(request: Request, con: Db, company: Company, point_id: int, error
     tasks = con.execute("SELECT * FROM task_list WHERE point_id=? ORDER BY status DESC, due_at", (point_id,)).fetchall()
     templates = con.execute("SELECT * FROM templates WHERE company_id=? AND status='ready'", (company["id"],)).fetchall()
     fixed = {a["id"]: service.with_fixes(con, a["id"], accepted_only=True).score for a in audits}
-    return page(request, "point.html", company=company, point=point, audits=audits, fixed=fixed, templates=templates, error=error,
+    return page(request, "point.html", company=company, point=point, audits=audits, fixed=fixed, templates=templates, error=error, unfinished=service.unfinished(con, company["id"], point_id),
                 tasks=[with_overdue(t, point["tz"]) for t in tasks])
 
 
@@ -303,6 +602,10 @@ def with_overdue(task: sqlite3.Row, tz: str) -> dict:
 
 @web.post("/app/audits")
 def start(con: Db, company: Company, point_id: Annotated[int, Form()], template_id: Annotated[int, Form()]):
+    db.lock(con)
+    own(con, "points", point_id, company["id"])
+    if begun := service.unfinished(con, company["id"], point_id):  # вторую пустую не заводим: ответы лежат в начатой
+        return go(f"/app/audits/{begun['id']}/{begun['pos'] or 'finish'}")
     try:
         audit_id = service.start_audit(con, company["id"], point_id, template_id)
     except service.ServiceError as error:
@@ -330,6 +633,18 @@ def finish(con: Db, company: Company, audit_id: int):
     return go(f"/app/audits/{audit_id}/result")
 
 
+@web.post("/app/audits/{audit_id}/delete")
+def delete_audit(con: Db, company: Company, audit_id: int):
+    try:
+        files = service.drop_audit(con, own(con, "audits", audit_id, company["id"]))
+    except service.ServiceError as error:
+        return refuse(con, f"/app/audits/{audit_id}/result", error)
+    con.commit()
+    for name in files:
+        (config.DATA_DIR / "photos" / name).unlink(missing_ok=True)
+    return go("/app")
+
+
 @web.get("/app/audits/{audit_id}/result")
 def result(request: Request, con: Db, company: Company, audit_id: int, error: Said):
     """Три состояния: отправить замечания, проверка закончена, всё исправлено и принято."""
@@ -346,7 +661,9 @@ def result(request: Request, con: Db, company: Company, audit_id: int, error: Sa
 @web.post("/app/audits/{audit_id}/send")
 def send(con: Db, company: Company, audit_id: int):
     try:
-        service.send(con, own(con, "audits", audit_id, company["id"]))
+        audit = own(con, "audits", audit_id, company["id"])
+        service.send(con, audit)
+        telegram.sent(con, audit)
     except service.ServiceError as error:
         return refuse(con, f"/app/audits/{audit_id}/result", error)
     return go(f"/app/audits/{audit_id}/result")
@@ -354,10 +671,14 @@ def send(con: Db, company: Company, audit_id: int):
 
 @web.post("/app/audits/{audit_id}/link")
 def change_link(con: Db, company: Company, audit_id: int):
-    """Отчёт ушёл не тому: старая ссылка перестаёт открываться."""
+    """Отчёт ушёл не тому: старая ссылка и старые адреса фото перестают открываться."""
     own(con, "audits", audit_id, company["id"])
     link = service.token()
     con.execute("UPDATE audits SET report_token=? WHERE id=?", (link, audit_id))
+    files = photos.rename(con, audit_id)
+    con.commit()
+    for name in files:
+        (config.DATA_DIR / "photos" / name).unlink(missing_ok=True)
     return go(f"/r/{link}")
 
 
@@ -397,17 +718,22 @@ def answer(con: Db, company: Company, audit_id: int, pos: int, answer: Annotated
            due_at: Annotated[str, Form()] = ""):
     audit, item = own_item(con, audit_id, pos, company["id"])
     point = own(con, "point_list", audit["point_id"], company["id"])
-    saved = None
+    saved, trouble = None, None
     try:
         if (data := read_upload(photo)) and not audit["finished_at"]:  # фото первым: пока его сжимаем, база свободна
-            saved = photos.save(con, company["id"], data, audit_item_id=item["id"])
+            try:
+                saved = photos.save(con, company["id"], data, audit_item_id=item["id"])
+            except photos.PhotoError as error:
+                trouble = error  # фото не подошло, но ответ и комментарий человек уже набрал
         service.set_answer(con, item, answer, comment)
         if answer == scoring.NO:
             service.set_task(con, item, due_at, service.local_now(point["tz"]))
-    except (service.ServiceError, photos.PhotoError) as error:
+    except service.ServiceError as error:
         if saved:
             photos.drop(con, saved)
         return refuse(con, f"/app/audits/{audit_id}/{pos}", error)
+    if trouble:
+        return go(f"/app/audits/{audit_id}/{pos}", str(trouble) + (". Отметка и комментарий сохранены" if answer == scoring.NO else ""))
     # всё отвечено, значит человек вернулся поправить один пункт: остальные второй раз не показываем
     more = con.execute("SELECT 1 FROM audit_items WHERE audit_id=? AND answer IS NULL", (audit_id,)).fetchone()
     last = con.execute("SELECT MAX(pos) FROM audit_items WHERE audit_id=?", (audit_id,)).fetchone()[0]
@@ -502,7 +828,9 @@ def report(request: Request, con: Db, token: str):
         reads.setdefault(r["audit_item_id"], []).append(r)
     tasks = {t["audit_item_id"]: with_overdue(t, point["tz"]) for t in con.execute(
         "SELECT * FROM task_list WHERE audit_id=?", (audit["id"],))}
-    return page(request, "report.html", mine=mine, audit=audit, point=point, items=rows, photos=pics, reads=reads, tasks=tasks,
+    fixed = {p["task_id"]: p for p in con.execute("SELECT p.* FROM photos p JOIN tasks t ON t.id=p.task_id JOIN audit_items i ON i.id=t.audit_item_id "
+                                                  "WHERE i.audit_id=? AND t.status='closed' ORDER BY p.id", (audit["id"],))}
+    return page(request, "report.html", fixed=fixed, mine=mine, audit=audit, point=point, items=rows, photos=pics, reads=reads, tasks=tasks,
                 now_score=service.with_fixes(con, audit["id"], accepted_only=True).score)
 
 
@@ -522,10 +850,14 @@ def task_for_checker(request: Request, con: Db, company: Company, task_id: int, 
 
 
 @web.post("/app/tasks/{task_id}/accept")
-def accept_task(con: Db, company: Company, task_id: int):
+def accept_task(con: Db, company: Company, task_id: int, photo: Annotated[int, Form()] = 0):
+    db.lock(con)
     task = own(con, "task_list", task_id, company["id"])
     try:
+        if photo and task["status"] == task_rules.REVIEW and photo != task_photos(con, task)["after"][-1]["id"]:
+            raise task_rules.TaskError("Пекарня прислала другое фото, посмотрите его")
         service.accept_task(con, task)
+        telegram.accepted(con, task)
     except task_rules.TaskError as error:
         return refuse(con, f"/app/tasks/{task_id}", error)
     return go(f"/app/audits/{task['audit_id']}/review")
@@ -537,6 +869,7 @@ def reopen_task(con: Db, company: Company, task_id: int, comment: Annotated[str,
     point = own(con, "point_list", task["point_id"], company["id"])
     try:
         service.reopen_task(con, task, comment, service.local_now(point["tz"]))
+        telegram.returned(con, task_id)
     except task_rules.TaskError as error:
         return refuse(con, f"/app/tasks/{task_id}", error)
     return go(f"/app/audits/{task['audit_id']}/review")
@@ -552,12 +885,13 @@ def my_task(con: sqlite3.Connection, me: sqlite3.Row, task_id: int) -> sqlite3.R
 
 
 @web.get("/my")
-def staff_home(request: Request, con: Db, me: Staff):
-    return page(request, "staff_home.html", me=me, audits=service.in_work(con, me["id"], me["user_id"]))
+def staff_home(request: Request, con: Db, me: Staff, error: Said):
+    return page(request, "staff_home.html", me=me, error=error, audits=service.in_work(con, me["id"], me["user_id"]),
+                bot=telegram.offer(con, me["user_id"]))
 
 
 @web.get("/my/audits/{audit_id}")
-def staff_audit(request: Request, con: Db, me: Staff, audit_id: int):
+def staff_audit(request: Request, con: Db, me: Staff, audit_id: int, error: Said):
     rows = con.execute("SELECT * FROM task_list WHERE audit_id=? AND account_id=? AND sent_at IS NOT NULL ORDER BY due_at, id",
                        (audit_id, me["user_id"])).fetchall()
     if not rows:
@@ -565,7 +899,7 @@ def staff_audit(request: Request, con: Db, me: Staff, audit_id: int):
     audit = own(con, "audits", audit_id, me["id"])
     point = own(con, "point_list", audit["point_id"], me["id"])
     tasks = [with_overdue(t, point["tz"]) for t in rows]
-    return page(request, "staff.html", me=me, audit=audit, point=point, tasks=tasks,
+    return page(request, "staff.html", me=me, error=error, audit=audit, point=point, tasks=tasks,
                 todo=[t for t in tasks if t["status"] == task_rules.OPEN], now_score=service.with_fixes(con, audit_id).score)
 
 
@@ -584,11 +918,23 @@ def staff_task(request: Request, con: Db, me: Staff, task_id: int, error: Said):
 @web.post("/my/tasks/{task_id}")
 def staff_fixed(con: Db, me: Staff, task_id: int, photo: Annotated[UploadFile | None, File()] = None):
     task = my_task(con, me, task_id)
-    if task["status"] != task_rules.OPEN:
-        return go(f"/my/audits/{task['audit_id']}")
+    if task["status"] == task_rules.CLOSED:
+        return go(f"/my/audits/{task['audit_id']}", "Проверяющий уже принял это исправление")
     try:
-        photos.save(con, me["id"], read_upload(photo), task_id=task_id)
-        service.submit_task(con, task)
+        saved = photos.save(con, me["id"], read_upload(photo), task_id=task_id)
+        task = my_task(con, me, task_id)  # пока фото сжималось, проверяющий мог ответить
+        if task["status"] == task_rules.REVIEW:  # сняли не то и прислали заново: прежнее фото больше не нужно
+            wrong = con.execute("SELECT * FROM photos WHERE task_id=? AND id<? ORDER BY id DESC LIMIT 1", (task_id, saved)).fetchone()
+            con.execute("DELETE FROM photos WHERE id=?", (wrong["id"],))
+            con.commit()
+            (config.DATA_DIR / "photos" / wrong["filename"]).unlink(missing_ok=True)
+        else:
+            try:
+                service.submit_task(con, task)
+                telegram.photo(con, task)
+            except task_rules.TaskError:
+                photos.drop(con, saved)
+                raise
     except (photos.PhotoError, task_rules.TaskError) as error:
         return refuse(con, f"/my/tasks/{task_id}", error)
     following = con.execute("SELECT id FROM task_list WHERE audit_id=? AND account_id=? AND status='open' ORDER BY due_at, id LIMIT 1",
@@ -607,14 +953,20 @@ def photo_file(con: Db, filename: str):
 # --- ошибки ---
 
 @app.exception_handler(GoTo)
-def go_to(_: Request, place: GoTo):
-    return go(str(place))
+def go_to(request: Request, place: GoTo):
+    return go(str(place), place.lost if request.method == "POST" else "")
+
+
+def came_from(request: Request) -> str:
+    """Страница, где нажали кнопку. Только своя: чужой адрес в ссылку не попадёт."""
+    back = urlsplit(request.headers.get("referer", ""))
+    return back.path if back.netloc == request.headers.get("host") and back.path.startswith((config.BASE_PATH or "") + "/") and not back.path.startswith("//") else ""
 
 
 def sorry(request: Request, code: int, text: str = "") -> HTMLResponse:
     if code == 404:
         return page(request, "message.html", 404, title="Такой страницы нет", text="Проверьте ссылку или вернитесь на главную.")
-    return page(request, "message.html", code, title="Не получилось", text=text or "Вернитесь на главную и попробуйте снова.")
+    return page(request, "message.html", code, back=came_from(request), title="Не получилось", text=text or "Вернитесь на главную и попробуйте снова.")
 
 
 @app.exception_handler(AnyHttpError)
@@ -634,13 +986,16 @@ def huge_number(request: Request, _: Exception):
 
 @app.exception_handler(Exception)
 def broken(request: Request, _: Exception):
-    return sorry(request, 500, "Попробуйте ещё раз чуть позже.")
+    return locked(request, sorry(request, 500, "Попробуйте ещё раз чуть позже."))  # эта страница идёт мимо safe_headers
 
 
 @app.middleware("http")
 async def safe_headers(request: Request, call_next):
     refused = guard.refusal(request)
-    response = sorry(request, *refused) if refused else await call_next(request)
+    return locked(request, sorry(request, *refused) if refused else await call_next(request))
+
+
+def locked(request: Request, response: Response) -> Response:
     path = request.url.path.removeprefix(config.BASE_PATH)
     response.headers["Content-Security-Policy"] = POLICY
     if path != "/" and not path.startswith("/static/"):

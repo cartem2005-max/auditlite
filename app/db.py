@@ -1,7 +1,7 @@
 """SQLite без ORM: одна база в одном файле, соединение на каждый запрос."""
 import sqlite3
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import config
 
@@ -59,9 +59,24 @@ CREATE TABLE IF NOT EXISTS ai_reads(
   ms INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ai_spent(day TEXT NOT NULL, company_id INTEGER NOT NULL, reads INTEGER NOT NULL,
   PRIMARY KEY(day, company_id));
+CREATE TABLE IF NOT EXISTS ai_drafts(
+  id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  about TEXT NOT NULL, model TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'started', answer TEXT NOT NULL DEFAULT '{}',
+  dropped INTEGER NOT NULL DEFAULT 0, tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0,
+  ms INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   type TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(company_id, type));
+CREATE TABLE IF NOT EXISTS steps(day TEXT NOT NULL, source TEXT NOT NULL, step TEXT NOT NULL, people INTEGER NOT NULL,
+  PRIMARY KEY(day, source, step));
+CREATE TABLE IF NOT EXISTS leads(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, contact TEXT NOT NULL, size TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, sent_at TEXT);
+CREATE TABLE IF NOT EXISTS telegrams(
+  chat_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notices(
+  id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL REFERENCES telegrams(chat_id) ON DELETE CASCADE, key TEXT NOT NULL,
+  text TEXT NOT NULL, path TEXT NOT NULL, created_at TEXT NOT NULL, send_at TEXT NOT NULL, sent_at TEXT, UNIQUE(chat_id, key));
 DROP VIEW IF EXISTS point_list;
 CREATE VIEW point_list AS
   SELECT p.*, u.email AS login FROM points p LEFT JOIN users u ON u.id=p.user_id;
@@ -72,8 +87,22 @@ CREATE VIEW task_list AS
 """
 
 
+# Появились позже: в старую базу колонки добавляются при запуске, данные остаются на месте
+ADDED = (("template_items", "key", "TEXT NOT NULL DEFAULT ''"), ("templates", "about", "TEXT NOT NULL DEFAULT ''"),
+         ("templates", "features", "TEXT NOT NULL DEFAULT '{}'"), ("templates", "missing", "TEXT NOT NULL DEFAULT '[]'"), ("sessions", "chat_id", "INTEGER"))
+
+
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def day_ago() -> str:
+    return (datetime.fromisoformat(utcnow()) - timedelta(days=1)).isoformat(timespec="seconds")
+
+
+def young(con: sqlite3.Connection, company_id: int) -> bool:
+    """Сеть моложе суток. Новых сетей можно наделать много, поэтому доверия им меньше. Сеть для показа не в счёт."""
+    return con.execute("SELECT 1 FROM companies WHERE id=? AND is_demo=0 AND created_at>?", (company_id, day_ago())).fetchone() is not None
 
 
 def connect() -> sqlite3.Connection:
@@ -88,6 +117,9 @@ def init() -> None:
     con = connect()
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
+    for table, column, kind in ADDED:
+        if column not in {row["name"] for row in con.execute(f"PRAGMA table_info({table})")}:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
     con.close()
 
 

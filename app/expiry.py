@@ -116,6 +116,11 @@ def judge(label: Label, now: datetime) -> Verdict:
         return Verdict(ASK, why=why)
     if not now - OLDEST <= until <= now + FARTHEST:
         return Verdict(ASK, until, why="Дата слишком далеко от сегодняшней, проверьте")
+    return weigh(until, now)
+
+
+def weigh(until: datetime, now: datetime) -> Verdict:
+    """Срок известен, осталось сравнить с сегодняшним днём."""
     days = (until.date() - now.date()).days
     if until < now:
         return Verdict(EXPIRED, until, -days)

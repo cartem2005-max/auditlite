@@ -19,6 +19,8 @@ def weak_password(password: str) -> bool:
 
 def like_login(password: str, login: str) -> bool:
     """Vokzalnaya1 для пекарни vokzalnaya подберут первым."""
+    if password.strip().lower() == login.lower():
+        return True
     letters = [re.sub(r"[^a-zа-яё]", "", text.lower()) for text in (password, login.split("@")[0])]
     return bool(letters[0]) and letters[0] == letters[1]
 
@@ -41,13 +43,23 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def open_session(con: sqlite3.Connection, user_id: int) -> str:
+def open_session(con: sqlite3.Connection, user_id: int, chat_id: int | None = None) -> str:
     """В базе лежит только отпечаток: утечка базы не даёт войти."""
     token = secrets.token_urlsafe(32)
     expires = (datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)).isoformat(timespec="seconds")
     con.execute("DELETE FROM sessions WHERE expires_at<?", (datetime.now(timezone.utc).isoformat(timespec="seconds"),))
-    insert(con, "sessions", token_hash=_digest(token), user_id=user_id, expires_at=expires)
+    insert(con, "sessions", token_hash=_digest(token), user_id=user_id, expires_at=expires, chat_id=chat_id)
     return token
+
+
+def session_chat(con: sqlite3.Connection, token: str | None) -> int | None:
+    """Номер чата, если вошли из Telegram."""
+    row = con.execute("SELECT chat_id FROM sessions WHERE token_hash=?", (_digest(token or ""),)).fetchone()
+    return row["chat_id"] if row else None
+
+
+def set_session_chat(con: sqlite3.Connection, token: str | None, chat_id: int) -> None:
+    con.execute("UPDATE sessions SET chat_id=? WHERE token_hash=?", (chat_id, _digest(token or "")))
 
 
 def session_account(con: sqlite3.Connection, token: str | None) -> sqlite3.Row | None:

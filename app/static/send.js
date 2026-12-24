@@ -1,3 +1,7 @@
+// Открыли внутри Telegram: разворачиваемся на весь экран, и окно не сворачивается, когда листают вниз.
+const telegram = window.TelegramWebviewProxy ? (name, data) => window.TelegramWebviewProxy.postEvent(name, JSON.stringify(data))
+  : window.external?.notify ? (name, data) => window.external.notify(JSON.stringify({ eventType: name, eventData: data })) : null;
+if (telegram) { telegram('web_app_ready', {}); telegram('web_app_expand', {}); telegram('web_app_setup_swipe_behavior', { allow_vertical_swipe: false }); }
 // Фото уходит сразу после съёмки, повторное нажатие не отправляет форму дважды.
 document.querySelectorAll('form.auto input[type=file]').forEach(i => i.addEventListener('change', () => { if (i.files.length) i.form.requestSubmit(); }));
 document.querySelectorAll('form.auto select').forEach(i => i.addEventListener('change', () => i.form.requestSubmit()));
@@ -16,7 +20,7 @@ document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e =
 document.querySelector('[data-done]')?.addEventListener('click', e => { e.target.formNoValidate = ![...e.target.form.querySelectorAll('input:not([type=hidden])')].some(i => i.value.trim()); });
 // Логин пекарне: на телефоне через «Поделиться», на компьютере в буфер.
 document.querySelectorAll('[data-invite]').forEach(b => b.addEventListener('click', async () => {
-  const text = `Замечания по проверке: ${location.origin}${b.dataset.invite}\nЛогин: ${b.dataset.login}\nПароль скажет управляющий`;
+  const text = `Замечания по проверке: ${location.origin}${b.dataset.invite}\nЛогин: ${b.dataset.login}\nПароль скажет управляющий${b.dataset.bot ? `\nМожно через Telegram: ${b.dataset.bot}, кнопка «Открыть»` : ''}`;
   try {
     if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ text });
     await navigator.clipboard.writeText(text);
@@ -25,8 +29,10 @@ document.querySelectorAll('[data-invite]').forEach(b => b.addEventListener('clic
 }));
 // Нажатую ссылку видно сразу, пока едет ответ: иначе кажется, что не нажалось.
 document.addEventListener('click', e => { if (!e.defaultPrevented && !e.metaKey && !e.ctrlKey) e.target.closest?.('a[href]')?.classList.add('going'); });
-addEventListener('pageshow', () => document.querySelectorAll('.going').forEach(a => a.classList.remove('going')));
-addEventListener('pageshow', () => document.querySelectorAll('form[data-sent]').forEach(f => { delete f.dataset.sent; f.querySelectorAll('.busy').forEach(b => b.classList.remove('busy')); }));
+// Кнопка «назад» телефона достаёт страницу из памяти, какой её оставили: карточка улетела, на кнопке «Отправляю». Берём свежую.
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+// Часовой пояс новой пекарни: сроки и «сегодня» считаются по нему.
+document.querySelectorAll('input[name=tz]').forEach(i => { i.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; });
 // Быстрый выбор срока: кнопка подсвечена, пока в поле стоит её дата.
 {
   const due = document.getElementById('due'), quick = document.querySelectorAll('[data-due]');
@@ -82,3 +88,13 @@ document.querySelectorAll('[data-weak]').forEach(input => {
     input.addEventListener('input', () => { tip.hidden = true; });
   });
 }
+// Подсказки под рассказом: нажатая дописывается в текст, второй раз не повторяется.
+document.querySelectorAll('[data-hints]').forEach(box => {
+  const text = document.getElementById(box.dataset.hints);
+  box.addEventListener('click', e => {
+    const word = e.target.closest('button')?.textContent;
+    if (!word || text.value.toLowerCase().includes(word.toLowerCase())) return;
+    const said = text.value.trimEnd();
+    text.value = said + (said ? /[.!?,]$/.test(said) ? ' ' : '. ' : '') + word;
+  });
+});

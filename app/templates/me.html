@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Ваш пароль{% endblock %}
+{% block before %}<div class="top">{{ ui.back("/app", "Пекарни") }}</div>{% endblock %}
+{% block main %}
+{% if done %}
+<div class="grow"></div>
+{{ ui.yay() }}
+<h1>Пароль сменили</h1>
+<p class="mut">На других устройствах нужно войти заново</p>
+<div class="grow"></div>
+<a class="btn" href="{{ url('/app') }}">Готово</a>
+{% elif shared %}
+<h1>Ваш пароль</h1>
+<p class="mut">Вход {{ email }}</p>
+<p style="margin-top:22px">В этой сети пароль общий, поменять его нельзя</p>
+{% else %}
+<h1>Сменить пароль</h1>
+<p class="mut">Вход {{ email }}</p>
+<form method="post" action="{{ url('/app/me/password') }}">
+<input type="hidden" name="username" autocomplete="username" value="{{ email }}">
+<label>Текущий пароль<input name="current" type="password" required autocomplete="current-password"></label>
+{{ ui.password("Новый пароль", True) }}
+<p class="mut" style="margin-top:22px">На других устройствах придётся войти заново</p>
+<div class="grow"></div>
+<button class="btn" style="margin-top:24px">Сменить пароль</button></form>
+{% endif %}
+{% endblock %}

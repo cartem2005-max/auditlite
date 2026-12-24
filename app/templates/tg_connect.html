@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% set staff = me.role == "staff" %}
+{% block title %}Сообщения в Telegram{% endblock %}{% block cls %}{{ "dark" if me.role == "staff" }}{% endblock %}{% block theme %}{{ "#0b0b0c" if me.role == "staff" else "#ffffff" }}{% endblock %}
+{% block main %}
+<div class="grow"></div>
+<h1>Писать вам в Telegram?</h1>
+<p class="mut">{{ "Новые замечания и ответы проверяющего придут в чат с ботом" if staff else "Напишем, когда пекарня пришлёт фото или не успеет к сроку" }}</p>
+<div class="fact" style="margin-top:22px"><span style="flex:none">{{ "Пекарня" if staff else "Проверяющий" }}</span><b>{{ me.user_name }}</b></div>
+<div class="fact"><span style="flex:none">Telegram</span><b>{{ who.name }}{% if who.nick %}{{ ", " if who.name }}@{{ who.nick }}{% endif %}</b></div>
+<div class="grow"></div>
+<form method="post" action="{{ url('/tg/connect') }}"><button class="btn {{ 'wh' if staff }}" style="margin-top:24px">Да, пишите</button></form>
+<a class="lnk" href="{{ url(home) }}">Не сейчас</a>
+{% endblock %}

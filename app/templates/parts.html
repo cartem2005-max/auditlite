@@ -1,21 +1,24 @@
 {% macro icon(name) %}<svg class="i" viewBox="0 0 24 24" aria-hidden="true">{{ {
 "left": '<path d="M19 12H5M11 6l-6 6 6 6"/>', "right": '<path d="M5 12h14M13 6l6 6-6 6"/>', "back": '<path d="M15 5l-7 7 7 7"/>',
+"close": '<path d="M6 6l12 12M18 6L6 18"/>',
 "camera": '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'}[name]|safe }}</svg>{% endmacro %}
 {% macro mark() %}<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11.5A7.5 7.5 0 0 1 10.500 4h11a7.500 7.500 0 0 1 4.500 13.500V26a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-8.500a7.500 7.500 0 0 1-3-6z" fill="currentColor"/></svg>{% endmacro %}
 {% macro yay() %}<div class="yay" aria-hidden="true">{{ mark() }}{% for x, y in ((-46, -22), (-30, -44), (28, -46), (48, -20), (-56, 2), (56, 4)) %}<i style="--x:{{ x }}px;--y:{{ y }}px"></i>{% endfor %}</div>{% endmacro %}
 {% macro steps(who, names, now) %}<div class="role"><b>{{ who }}</b><span>{{ names[now - 1] if now <= names|length else "Готово" }}</span></div><ol class="steps" aria-label="Шаги" style="--k:{{ names|length }}">{% for s in names %}<li class="{{ 'done' if loop.index < now else 'now' if loop.index == now else '' }}">{{ s }}</li>{% endfor %}</ol>{% endmacro %}
-{% macro checker(now) %}{{ steps("Проверяющий", ("Вопросы", "Ответы", "Итог"), now) }}{% endmacro %}
+{% macro checker(now) %}{{ steps("Проверяющий", ("Пункты", "Отметки", "Итог"), now) }}{% endmacro %}
 {% macro staff(now) %}{{ steps("Пекарня", ("Замечания", "Исправление", "Подтверждение"), now) }}{% endmacro %}
-{% macro setup(now) %}{{ steps("Подключение", ("Сеть", "Пекарни"), now) }}{% endmacro %}
+{% macro setup(now) %}{{ steps("Подключение", ("Сеть", "Пекарни", "Чек-лист"), now) }}{% endmacro %}
 {% macro password(label, hidden=False) %}<label>{{ label }}<input name="password" {% if hidden %}type="password" autocomplete="new-password"{% else %}autocomplete="off" autocapitalize="none" spellcheck="false"{% endif %} required minlength="8" data-weak="{{ weak|join(" ") }}"></label>
 <p class="meter" aria-live="polite"><i aria-hidden="true">{% for n in range(8) %}<b style="--n:{{ n }}"></b>{% endfor %}</i><span>От 8 знаков, буквы и цифры</span></p>{% endmacro %}
-{% macro bakery() %}<label>Название или адрес<input name="name" required maxlength="80" autocomplete="off"></label>
+{% macro bakery(typed="") %}<input type="hidden" name="tz"><label>Название или адрес<input name="name" required maxlength="80" autocomplete="off" value="{{ typed or '' }}"></label>
 {{ password("Пароль для сотрудников") }}{% endmacro %}
 {% macro invite(login) %}<h2>Вход для пекарни</h2><div class="fact"><span>Логин</span><b>{{ login or "Ещё нет" }}</b></div>
-{% if login %}<button class="btn sec" type="button" data-invite="{{ url('/login?as=staff') }}" data-login="{{ login }}">Передать пекарне</button>{% endif %}{% endmacro %}
+{% if login %}<button class="btn sec" type="button" data-invite="{{ url('/login?as=staff') }}" data-login="{{ login }}" data-bot="{{ bot_link() }}">Передать пекарне</button>{% endif %}{% endmacro %}
 {% macro back(path, text) %}<a class="back" href="{{ url(path) }}">{{ icon("back") }}{{ text }}</a>{% endmacro %}
 {% macro score(value, wide=True) %}{% if value is none %}<h1 style="margin-top:12px">Нет оценки</h1>{% else %}<div class="num">{{ value }}</div><p class="mut">баллов из 100</p><div class="bar"><b style="width:{{ value }}%"></b></div>{% endif %}{% endmacro %}
 {% macro push(path, title, text) %}<a class="push" href="{{ url(path) }}"><span class="mark">{{ mark() }}</span><span><b>{{ title }}</b><small>{{ text }}</small></span>{{ icon("right") }}</a>{% endmacro %}
+{% macro bot(link, text) %}{% if link %}<a class="row tune" href="{{ link }}" target="_blank" rel="noopener"><span><b>Сообщения в Telegram</b><small>{{ text }}</small></span>{{ icon("right") }}</a>{% endif %}{% endmacro %}
 {% macro role_name(role) %}{{ "проверяющий" if role == "checker" else "исправляет замечания" }}{% endmacro %}
-{% macro account(me) %}<div class="acc"><i>{{ me.user_name[0] }}</i><span><b>{{ me.user_name }}</b><small>{{ role_name(me.role) }}</small></span><form method="post" action="{{ url('/logout') }}"><button>Выйти</button></form></div>{% endmacro %}
+{% macro bakeries(n) %}{{ n }} {{ "пекарня" if n % 10 == 1 and n % 100 != 11 else "пекарни" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else "пекарен" }}{% endmacro %}
+{% macro account(me) %}<div class="acc">{% if me.role == "checker" %}<a href="{{ url('/app/me') }}" aria-label="{{ me.user_name }}, ваш вход">{% endif %}<i>{{ me.user_name[0] }}</i><span><b>{{ me.user_name }}</b><small>{{ role_name(me.role) }}</small></span>{% if me.role == "checker" %}</a>{% endif %}<form method="post" action="{{ url('/logout') }}"><button>Выйти</button></form></div>{% endmacro %}
 {% macro state(t) %}{{ "принято" if t.status == "closed" else "ждёт проверки" if t.status == "review" else "просрочена" if t.overdue else "до " + t.due_at|moment }}{% endmacro %}

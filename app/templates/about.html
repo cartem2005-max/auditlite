@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Расскажите о пекарнях{% endblock %}
+{% block before %}{% if first %}{{ ui.setup(3) }}{% else %}<div class="top">{{ ui.back("/app/checklist", "Чек-лист") }}</div>{% endif %}{% endblock %}
+{% block main %}
+<h1>Расскажите, как у вас всё устроено</h1>
+<p class="mut">ИИ поймёт, что у вас есть, и подберёт пункты под ваши пекарни</p>
+<form method="post" action="{{ url('/app/checklist/about') }}">
+<label class="sr" for="about">Рассказ о пекарнях</label>
+<textarea id="about" name="about" rows="7" required minlength="10" maxlength="{{ limit }}" placeholder="Например: пекём сами, есть кофемашина и пара столиков. Торты привозит кондитерская, доставки нет">{{ about }}</textarea>
+<div class="hints" data-hints="about"><button type="button">Кофемашина</button><button type="button">Столики</button><button type="button">Доставка</button><button type="button">Торты привозят</button><button type="button">Салаты собираем сами</button><button type="button">Жарим в масле</button></div>
+<div class="grow"></div>
+<button class="btn" style="margin-top:24px"><span data-wait="Подбираю пункты">Собрать чек-лист</span></button></form>
+{% if first %}<a class="lnk" href="{{ url('/app') }}">Взять готовый на 20 пунктов</a>{% endif %}
+{% endblock %}

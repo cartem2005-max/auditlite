@@ -1,0 +1,133 @@
+{% import "parts.html" as ui with context %}
+{% macro pic(name, w=600, h=511) %}<img src="{{ url('/static/pics/site/' ~ name ~ '.webp') }}" width="{{ w }}" height="{{ h }}" alt="" draggable="false">{% endmacro %}
+{% macro tick() %}<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{% endmacro %}
+{% macro fix() %}<div class="scr fix" data-n="2"><h4>Списать просроченное</h4><p class="due">Сегодня до 20:00</p>
+<button type="button" class="photo" data-fix aria-label="Убрать сливки с полки">{{ pic('fridge', 736, 1600) }}<span class="toss">{{ pic('pack', 640, 1067) }}</span><i class="flash"></i><b class="was">Было</b><b class="now">Стало</b></button>
+<button type="button" class="go hint" data-fix><span>Убрать и снять фото</span><span>{{ tick() }}Фото отправлено</span></button></div>{% endmacro %}
+{% macro shelf() %}<svg class="shelf" viewBox="-2600 0 5200 470" width="5200" height="470" aria-hidden="true"><use href="#v-shelf" x="-3040"/><use href="#v-shelf" x="3040"/><use href="#v-shelf"/></svg>{% endmacro %}
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
+<title>{{ app_name }}. Проверка пекарни с телефона</title>
+<meta name="description" content="Проверяющий отмечает в телефоне, что не так, и делает фото. Пекарня получает задачу и присылает фото исправленного.">
+<link rel="icon" href="{{ url('/static/icon.svg') }}"><link rel="apple-touch-icon" href="{{ url('/static/icon-180.png') }}">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="{{ url('/static/site.css') }}">
+<script src="{{ url('/static/site.js') }}" defer></script>
+<script src="{{ url('/static/steps.js') }}" data-to="{{ url('/step') }}" defer></script>
+</head>
+<body>
+{% include "vitrina.html" %}
+<main class="road">
+<header class="hero">
+<div class="wrap">
+<div class="logo">{{ ui.mark() }}{{ app_name }}</div>
+<div class="lead"><h1>Проверка пекарни без&nbsp;бумажек и&nbsp;таблиц</h1>
+<div><p>Проверяющий отмечает в телефоне, что не так, и делает фото. Пекарня получает задачу и присылает фото исправленного.</p>
+<a class="btn wh" href="#zayavka">Оставить заявку</a></div></div>
+</div>
+<div class="stage"><div class="pan">{{ shelf() }}</div></div>
+</header>
+
+<div class="scene">
+<div class="pin">
+<section class="part how" data-f="1 2 3"><div class="text">
+<h2>Как это работает</h2>
+<ol class="steps">
+<li><button type="button" data-go="1"><b>Нашли</b><span>Проверяющий снял упаковку, ИИ&nbsp;прочитал&nbsp;срок.</span></button></li>
+<li><button type="button" data-go="2"><b>Исправили</b><span>Пекарня убрала сливки и прислала фото.</span></button></li>
+<li><button type="button" data-go="3"><b>Вы всё видите</b><span>Какая пекарня в порядке, а какая нет.</span></button></li>
+</ol><p class="tell"></p></div>
+<div class="side" aria-hidden="true"><div class="read"><p>Годен до</p><strong>{% for c in "21.12.26" %}<i style="--i:{{ loop.index0 }}">{{ c }}</i>{% endfor %}</strong><p class="late">Просрочены на 3 дня</p></div></div>
+<div class="side mate"><div class="phone"><div class="front"><div class="lens"></div><p class="bar" aria-hidden="true"><span>9:40</span><b>Речная</b></p><span class="isl" aria-hidden="true"></span></div></div></div>
+</section>
+
+<section class="part try" data-f="4"><div class="text">
+<h2>Попробуйте сами</h2>
+<p class="say">Пять пунктов из настоящей проверки. Если всё в порядке, смахните вправо, если&nbsp;нет, влево.</p></div>
+<div class="side"><p class="score" aria-live="polite"><b class="pts">100</b><span>баллов из 100</span></p><ul class="fall" aria-hidden="true"></ul></div>
+</section>
+
+<section class="part own" data-f="5"><div class="text">
+<h2>Чек-лист под&nbsp;вашу пекарню</h2>
+<p class="say">Нажмите на то, что у вас есть, и пункты добавятся.</p></div>
+<div class="side" aria-hidden="true"><ul class="added">{% for f, img in features %}{% for item in f.items %}<li data-of="{{ f.key }}">{{ item.question }}<small>{{ item.source }}</small></li>{% endfor %}{% endfor %}</ul></div>
+</section>
+</div></div>
+
+<section class="part price" data-f="6">
+<div class="text"><h2>Сколько стоит</h2><p class="sum">990 ₽</p><p class="say">за пекарню в месяц. Первые две&nbsp;недели бесплатно.</p></div>
+<div class="ask" id="zayavka">
+{% if leads %}<form method="post" action="{{ url('/request') }}" data-lead>
+<h3>Оставить заявку</h3>
+<input type="hidden" name="source"><div class="trap" aria-hidden="true"><label>Сайт<input name="site" tabindex="-1" autocomplete="off"></label></div>
+<label>Как к вам обращаться<input name="name" required maxlength="80" autocomplete="name"></label>
+<label>Телефон, Telegram или почта<input name="contact" required maxlength="80" autocomplete="tel" autocapitalize="none" spellcheck="false"></label>
+<fieldset><legend>Сколько у вас пекарен</legend>{% for s in sizes %}<label><input type="radio" name="size" value="{{ s }}" required><span>{{ s }}</span></label>{% endfor %}</fieldset>
+<label class="agree"><input type="checkbox" name="agree" value="1" required><span>Согласен на обработку данных. <a href="{{ url('/privacy') }}" target="_blank">Что с ними будет</a></span></label>
+<button class="btn">Отправить</button>
+</form>{% else %}<a class="btn" href="{{ url('/signup') }}">Зарегистрироваться</a>{% endif %}
+{% if bot %}<a class="btn tg" href="https://t.me/{{ bot }}" target="_blank" rel="noopener">Написать в Telegram</a>{% endif %}
+</div>
+</section>
+
+<div class="rail"><div class="hold"><div class="phone main">
+<div class="front"><div class="lens">
+<div class="scr on lamp" data-n="0" aria-hidden="true"><div class="lite">{{ shelf() }}
+<i class="hit" data-x="0" data-text="Молоко, просрочено на 2 дня" style="left:-66px;top:43px;height:184px"><b>22.12</b></i>
+<i class="hit" data-x="320" data-text="Торт, просрочен на 1 день" style="left:254px;top:290px;height:162px"><b>23.12</b></i>
+<i class="hit" data-x="800" data-text="Круассан, просрочен на 1 день" style="left:734px;top:290px;height:162px"><b>23.12</b></i>
+<i class="hit" data-x="-320" data-text="Крем, просрочен на 4 дня" style="left:-386px;top:290px;height:162px"><b>20.12</b></i>
+<i class="hit" data-x="-800" data-text="Торт, просрочен на 3 дня" style="left:-866px;top:290px;height:162px"><b>21.12</b></i>
+</div><i class="flash"></i><p class="cap"><span>Подвигайте телефон</span></p></div>
+
+<div class="scr cam" data-n="1" data-time="9:12">{{ pic('fridge', 736, 1600) }}<div class="inpack">{{ pic('pack', 640, 1067) }}</div>
+<svg class="corners" viewBox="0 0 300 300" preserveAspectRatio="none" aria-hidden="true"><path d="M2 46V26Q2 2 26 2h20M254 2h20q24 0 24 24v20M298 254v20q0 24-24 24h-20M46 298H26q-24 0-24-24v-20"/></svg>
+<i class="beam"></i><i class="flash"></i>
+<button type="button" class="shutter" aria-label="Сфотографировать"><i></i></button>
+<div class="sheet"><p>Сливки 33 %</p><strong>21.12.26</strong><p class="late">Просрочены на 3 дня</p><button type="button" class="go" data-go="2">Отправить в пекарню</button></div></div>
+
+<div class="scr sent" data-n="2" data-time="9:14" aria-hidden="true"><h4>Списать просроченное</h4><p class="due">Речная, сегодня до 20:00</p>
+<ol class="track"><li class="ok"><i>{{ tick() }}</i><span><b>Отправили</b><small>9:14</small></span></li><li class="ok"><i>{{ tick() }}</i><span><b>Пекарня увидела</b><small>9:20</small></span></li><li><i>{{ tick() }}</i><span><b>Прислали фото</b><small class="wait">ждём</small><small class="came">9:40</small></span></li></ol>
+<div class="photo small">{{ pic('fridge', 736, 1600) }}<span class="toss">{{ pic('pack', 640, 1067) }}</span></div></div>
+{{ fix() }}
+
+<div class="scr boss" data-n="3" data-time="9:41"><h4><span>Речная прислала фото</span><span>Срочных проблем нет</span></h4>
+<div class="ab"><div class="photo">{{ pic('fridge', 736, 1600) }}<span class="toss">{{ pic('pack', 640, 1067) }}</span><b>Было</b></div><div class="photo">{{ pic('fridge', 736, 1600) }}<b>Стало</b></div></div>
+<button type="button" class="go hint" data-accept><span>Принять</span><span>{{ tick() }}Принято</span></button>
+<ul class="list"><li><span><b>Лесная</b><small>в работе одна задача</small></span><strong>90</strong></li><li><span><b>Речная</b><small class="wait">ждёт подтверждения</small><small class="came">всё исправили</small></span><strong>75</strong></li><li><span><b>Мира</b><small>всё в порядке</small></span><strong>100</strong></li></ul></div>
+
+<div class="scr quiz" data-n="4" data-time="12:05"><p class="head"><span><b id="step">1</b> из {{ quiz|length }}</span><b class="pts">100</b></p><div class="stack">{% for item, due in quiz %}{% set img = picture(item.question, item.kind) %}
+<article class="card" data-cost="{{ item.points }}" data-fix="{{ item.task }}" data-due="{{ due }}"><div class="pic {{ img }}">{{ pic(img, 600, 732 if img == 'carton' else 511) }}</div>
+<h3>{{ item.question }}</h3><i class="veil y">Да</i><i class="veil n">Нет</i></article>{% endfor %}
+<div class="done" hidden><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" pathLength="100"/></svg><b class="pts">100</b></div><h3></h3><ul></ul></div></div>
+<div class="pair"><button type="button" data-say="no">Нет</button><button type="button" data-say="yes">Да</button></div>
+<button type="button" class="again">Ещё раз</button></div>
+
+<div class="scr tiles" data-n="5" data-time="12:20"><h4>Ваш чек-лист</h4><p class="count"><b id="count" data-base="{{ base }}">{{ base }}</b><span>пунктов</span></p>
+<div class="grid">{% for f, img in features %}<button type="button" aria-pressed="false" data-has="{{ f.key }}">{{ pic(img) }}<span>{{ f.name }}</span><i>{{ tick() }}</i></button>{% endfor %}</div></div>
+
+<div class="scr calc" data-n="6" data-time="12:30"><h4>Сколько у вас пекарен</h4>
+<div class="town" aria-hidden="true">{% for n in range(30) %}<svg viewBox="0 0 60 56"><path d="M7 24h46v27a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3z" fill="#fff"/><path d="M13 31h14v23H13z" fill="#0b0b0c"/><path d="M32 31h16v13H32z" fill="#d9d9de"/><path d="M36 38a4 4 0 0 1 8 0v4h-8z" fill="#0b0b0c"/><path d="M8 3h9l-3 16a5.500 5.500 0 0 1-11 0zM26 3h8l1 16a5.500 5.500 0 0 1-10 0zM43 3h9l5 16a5.500 5.500 0 0 1-11 0z" fill="#0b0b0c"/><path d="M17 3h9l-1 16a5.500 5.500 0 0 1-11 0zM34 3h9l3 16a5.500 5.500 0 0 1-11 0z" fill="#a3a3ac"/></svg>{% endfor %}</div>
+<div class="many"><button type="button" data-add="-1" aria-label="Меньше">−</button><output id="many">3</output><button type="button" data-add="1" aria-label="Больше">+</button></div>
+<input type="range" min="1" max="30" value="3" aria-label="Сколько у вас пекарен">
+<p class="total"><span>В месяц</span><b id="total">2 970 ₽</b></p></div>
+</div>
+<p class="bar" aria-hidden="true"><span id="clock">9:12</span><svg viewBox="0 0 28 14"><rect x="1" y="1" width="22" height="12" rx="4" fill="none" stroke="currentColor" stroke-width="1.500"/><rect x="3.500" y="3.500" width="15" height="7" rx="2" fill="currentColor"/><path d="M25 5v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></p>
+<span class="isl" aria-hidden="true"><em></em></span></div>
+<div class="pop" aria-hidden="true">{{ pic('pack', 640, 1067) }}</div>
+</div></div></div>
+</main>
+
+<section class="faq"><div class="wrap"><dl>
+<div><dt>А если ИИ ошибётся с датой?</dt><dd>Дату можно поправить, она стоит рядом с фото.</dd></div>
+<div><dt>Можно добавить свои пункты?</dt><dd>Да. И убрать те, что не подходят.</dd></div>
+<div><dt>Работает без интернета?</dt><dd>Нет, нужна связь.</dd></div>
+</dl></div></section>
+<footer><div class="wrap"><span>{{ app_name }}</span>{% if leads %}<a href="{{ url('/privacy') }}">Персональные данные</a>{% endif %}</div></footer>
+</body>
+</html>

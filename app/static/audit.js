@@ -33,14 +33,15 @@ function choose(answer) {
 if (card) {
   let x0, y0, t0, dx = 0, on = false, armed = false;
   card.addEventListener('pointerdown', e => {
-    if (busy || e.button) return;
+    if (!e.isPrimary && on) { on = false; return settle(); }  // второй палец: это щипок, а не ответ
+    if (busy || e.button || !e.isPrimary) return;
     [x0, y0, t0, dx, on] = [e.clientX, e.clientY, e.timeStamp, 0, true];
     card.setPointerCapture(e.pointerId);
     card.classList.add('drag');
     card.classList.remove('home');
   });
   card.addEventListener('pointermove', e => {
-    if (!on) return;
+    if (!on || !e.isPrimary) return;
     dx = e.clientX - x0;
     const p = Math.min(1, Math.abs(dx) / (card.offsetWidth * .42)), shade = Math.min(1, p * 1.7);
     card.style.transform = `translate(${dx}px,${(e.clientY - y0) * .12}px) rotate(${dx / card.offsetWidth * 13}deg)`;
@@ -63,7 +64,7 @@ if (card) {
   card.addEventListener('pointercancel', drop);
   document.querySelectorAll('[data-answer]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); choose(b.dataset.answer); }));
   addEventListener('keydown', e => {
-    if (document.querySelector('dialog[open]') || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.repeat || document.querySelector('dialog[open]') || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
     if (e.key === 'ArrowLeft') choose('no');
     if (e.key === 'ArrowRight') choose('yes');
   });

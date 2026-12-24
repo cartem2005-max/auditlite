@@ -28,6 +28,8 @@ def submit(status: str, new_photos: int) -> str:
 
 
 def accept(status: str) -> str:
+    if status == CLOSED:
+        raise TaskError("Уже принято")
     if status != REVIEW:
         raise TaskError("Принимать пока нечего: фото «после» нет")
     return CLOSED

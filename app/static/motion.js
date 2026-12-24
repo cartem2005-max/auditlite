@@ -8,6 +8,9 @@
     if (/\/(login|signup)$/.test(path)) return 1;
     if (/\/app\/start$/.test(path)) return 2;
     if (/\/(app|my)$/.test(path)) return 3;
+    if (/\/checklist$/.test(path)) return 4;
+    if (/\/checklist\/about$/.test(path)) return 3.5;
+    if (/\/checklist\/items\//.test(path)) return 4.5;
     if (/\/(points|my\/audits)\/\d+$/.test(path)) return 4;
     if (last === 'finish') return 6;
     if (last === 'result') return 7;

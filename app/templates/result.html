@@ -6,7 +6,7 @@
 {% block main %}
 {% macro list() %}<ul class="rows">{% for t in tasks %}<li><a class="row" href="{{ url('/app/tasks/%d' % t.id) }}">{% if t.overdue %}<i class="dot"></i>{% endif %}<span><b>{{ t.title }}</b><small class="{{ 'hot' if t.overdue else '' }}">{{ ui.state(t)|capitalize }}</small></span></a></li>{% endfor %}</ul>{% endmacro %}
 {% if to_send %}
-<p class="mut">{{ point.name }}, {{ audit.finished_at|day }}</p>
+<p class="mut">{{ point.name }}, {{ audit.finished_at|day(point.tz) }}</p>
 {{ ui.score(audit.score) }}
 {% if audit.critical_failed %}<p class="hot" style="margin-bottom:8px">Есть опасное нарушение</p>{% endif %}
 <h2>Созданы задачи: {{ tasks|length }}</h2>
@@ -25,9 +25,9 @@
 {% else %}
 <div class="grow"></div>
 {{ ui.yay() }}
-<h1 style="font-size:40px">Проверка закончена</h1>
-<p class="mut" style="margin-top:12px">{{ point.name }}{% if audit.score is not none %}, {{ audit.score }} из 100{% endif %}. {% if tasks %}Замечания отправлены в пекарню. Когда их исправят, вы увидите это на главном экране.{% else %}Замечаний нет.{% endif %}</p>
-{% if tasks %}{{ list() }}{{ ui.invite(point.login) }}{% endif %}
+<h1 style="font-size:40px">{{ "Принято: %d из %d" % (closed|length, tasks|length) if closed else "Проверка закончена" }}</h1>
+<p class="mut" style="margin-top:12px">{% if closed %}{{ point.name }}. Когда пекарня исправит остальное, вы увидите это на главном экране.{% else %}{{ point.name }}{% if audit.score is not none %}, {{ audit.score }} из 100{% endif %}. {% if tasks %}Замечания отправлены в пекарню. Когда их исправят, вы увидите это на главном экране.{% else %}Замечаний нет.{% endif %}{% endif %}</p>
+{% if tasks %}{{ list() }}{% if not closed %}{{ ui.invite(point.login) }}{% endif %}{% endif %}
 <div class="grow"></div>
 <a class="btn" style="margin-top:20px" href="{{ url('/app') }}">Готово</a><a class="lnk" href="{{ url('/r/' + audit.report_token) }}">Открыть отчёт</a>
 {% endif %}

@@ -12,7 +12,7 @@ from fastapi import Request
 
 from . import config
 
-FORM_BYTES = 64 * 1024  # вход и регистрация
+FORM_BYTES = 64 * 1024  # вход, регистрация, заявка
 UPLOAD_BYTES = config.MAX_PHOTO_BYTES + 2 * 1024 * 1024  # запас, чтобы на фото чуть больше 10 МБ ответить словами
 WAIT = "Слишком много попыток. Подождите 15 минут и попробуйте снова"
 
@@ -37,6 +37,10 @@ class Limit:
             mine.append(now)
             return True
 
+    def has(self, key: str) -> bool:
+        with self.lock:
+            return bool(self.seen.get(key)) and self.seen[key][-1] > time.monotonic() - self.seconds
+
     def forget(self, key: str) -> None:
         with self.lock:
             self.seen.pop(key, None)
@@ -49,15 +53,20 @@ class Limit:
 
 LOGIN_HERE = Limit(8, 900)  # один логин с одного адреса
 LOGIN_PLACE = Limit(40, 900)  # один адрес, любые логины
-LOGIN_EVERYWHERE = Limit(60, 3600)  # один логин со всех адресов сразу
+LOGIN_EVERYWHERE = Limit(300, 3600)  # один логин со всех адресов сразу
+LOGIN_KNOWN = Limit(1, 30 * 86400)  # отсюда этот человек уже входил
 SIGNUP_TRY = Limit(40, 3600)
 SIGNUP = Limit(10, 3600)  # новых сетей с одного адреса
-ALL = (LOGIN_HERE, LOGIN_PLACE, LOGIN_EVERYWHERE, SIGNUP_TRY, SIGNUP)
+LEAD = Limit(10, 3600)  # заявок с одного адреса
+STEP = Limit(1, 86400)  # один шаг воронки с одного адреса
+STEP_ANY = Limit(60, 3600)
+NUMBERS = Limit(10, 900)  # неверных паролей к странице с цифрами
+ALL = (LOGIN_HERE, LOGIN_PLACE, LOGIN_EVERYWHERE, LOGIN_KNOWN, SIGNUP_TRY, SIGNUP, LEAD, STEP, STEP_ANY, NUMBERS)
 
 
 def visitor(request: Request) -> str:
     """Адрес посетителя. X-Forwarded-For может прислать кто угодно, верим только хвосту, который добавил наш прокси."""
-    chain = [part.strip() for part in request.headers.get("x-forwarded-for", "").split(",") if part.strip()]
+    chain = [part.strip() for part in ",".join(request.headers.getlist("x-forwarded-for")).split(",") if part.strip()]
     hops = config.PROXY_HOPS
     address = chain[-hops] if 0 < hops <= len(chain) else request.client.host if request.client else ""
     try:
@@ -69,7 +78,9 @@ def visitor(request: Request) -> str:
 
 
 def login_allowed(login: str, place: str) -> bool:
-    return LOGIN_PLACE.hit(place) and LOGIN_HERE.hit(f"{login}|{place}") and LOGIN_EVERYWHERE.hit(login)
+    """Кто-то чужой может нарочно исчерпать общий счётчик логина, поэтому знакомый адрес пускаем и тогда."""
+    here = f"{login}|{place}"
+    return LOGIN_PLACE.hit(place) and LOGIN_HERE.hit(here) and (LOGIN_EVERYWHERE.hit(login) or LOGIN_KNOWN.has(here))
 
 
 def login_done(login: str, place: str) -> None:
@@ -77,6 +88,8 @@ def login_done(login: str, place: str) -> None:
     LOGIN_PLACE.undo(place)
     LOGIN_EVERYWHERE.undo(login)
     LOGIN_HERE.forget(f"{login}|{place}")
+    LOGIN_KNOWN.forget(f"{login}|{place}")
+    LOGIN_KNOWN.hit(f"{login}|{place}")
 
 
 def refusal(request: Request) -> tuple[int, str] | None:
@@ -86,9 +99,9 @@ def refusal(request: Request) -> tuple[int, str] | None:
     if not from_our_page(request):
         return 403, "Откройте сервис и нажмите кнопку там"
     size = request.headers.get("content-length", "")
-    if not size.isdigit():
+    if not size.isdigit() or "transfer-encoding" in request.headers:  # с двумя сразу размер в заголовке ничего не значит
         return 411, "Обновите страницу и попробуйте снова"
-    small = request.url.path.removeprefix(config.BASE_PATH) in ("/login", "/signup")
+    small = request.url.path.removeprefix(config.BASE_PATH) in ("/login", "/signup", "/request", "/step")
     if int(size) > (FORM_BYTES if small else UPLOAD_BYTES):
         return 413, "Слишком большой файл. Фото до 10 МБ"
     return None

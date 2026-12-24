@@ -179,9 +179,11 @@ def health(con: Db):
 
 @web.get("/")
 def site(request: Request):
-    """Реклама ведёт только к заявке. Вход в сервис живёт отдельно, на /enter."""
+    """Реклама ведёт только к заявке. Вход в сервис живёт отдельно, на /enter.
+
+    Новых людей зовём в бота, только когда на /privacy написано, кому они пишут."""
     return page(request, "site.html", quiz=market.QUIZ, features=market.FEATURES, base=len(catalog.BASE), sizes=market.SIZES,
-                leads=bool(config.LEADS_OWNER), bot=config.TG_BOT_NAME)
+                leads=bool(config.LEADS_OWNER), bot=config.TG_BOT_NAME if config.LEADS_OWNER else "")
 
 
 @web.get("/enter")

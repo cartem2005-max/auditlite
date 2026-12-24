@@ -4,7 +4,7 @@ import threading
 from types import SimpleNamespace
 
 import anthropic
-import httpx
+import httpx2 as httpx
 import pytest
 
 from app import backup, config, db, photos, reader, service

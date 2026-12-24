@@ -23,8 +23,13 @@ def test_site_without_form_offers_to_start(new_client, monkeypatch):
 
 def test_bot_button_only_when_there_is_a_bot(new_client, monkeypatch):
     client = new_client()
+    monkeypatch.setattr(config, "LEADS_OWNER", "Пекарев П. П., @pekarev")
+    monkeypatch.setattr(config, "TG_BOT_NAME", "")
     assert "t.me/" not in client.get("/").text
     monkeypatch.setattr(config, "TG_BOT_NAME", "bez_kroshek_bot")
+    monkeypatch.setattr(config, "LEADS_OWNER", "")  # страницы о данных нет, звать в бота рано
+    assert "t.me/" not in client.get("/").text
+    monkeypatch.setattr(config, "LEADS_OWNER", "Пекарев П. П., @pekarev")
     assert 'href="https://t.me/bez_kroshek_bot"' in client.get("/").text
 
 

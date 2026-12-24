@@ -300,7 +300,7 @@ def signup(request: Request, con: Db, company: Annotated[str, Form()], name: Ann
         con.rollback()
         return page(request, "auth.html", 429 if busy else 400, mode="signup", error=str(error), email=email, company_name=company, name=name)
     service.event(con, company_id, "signup")
-    return signed_in(con, user_id, service.CHECKER, "/app/start")
+    return signed_in(con, user_id, service.CHECKER, "/tg/connect" if ticket_of(request) else "/app/start")
 
 
 @web.get("/login")
@@ -373,7 +373,7 @@ def tg_open(request: Request, con: Db, data: Annotated[str, Form()] = "", to: An
         return signed_in(con, mine["id"], mine["role"], inside(to, mine["role"]), who["id"])
     if mine:  # уже вошли. Если под другой учёткой, молча не переключаем
         return go(inside(to, me["role"]) if mine["id"] == me["user_id"] else HOME[me["role"]])
-    response = go("/tg/connect" if me else "/enter")
+    response = go("/tg/connect" if me else "/signup" if to == "/signup" else "/enter")  # новых бот ведёт сразу к регистрации
     response.set_cookie(TICKET, telegram.pack(who, to[:100]), max_age=telegram.FRESH, httponly=True, samesite="lax",
                         secure=config.COOKIE_SECURE, path=config.BASE_PATH or "/")
     return response

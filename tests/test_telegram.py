@@ -103,6 +103,23 @@ def test_first_time_password_then_straight_in(new_client, bot):
     assert new_client().post("/tg", data={"data": opened(7)}).url.path == "/my"  # в следующий раз пароль не нужен
 
 
+@pytest.mark.parametrize("to, first", [("/signup", "/signup"), ("", "/enter"), ("/signup/x", "/enter"), ("https://evil.ru/signup", "/enter")])
+def test_newcomer_signs_up_inside_telegram(new_client, bot, to, first):
+    """Человек пришёл в бота, учётки нет: регистрируется там же, и бот сразу знает, кому писать."""
+    phone = new_client()
+    assert phone.post("/tg", data={"data": opened(7), "to": to}).url.path == first
+    ask = phone.post("/signup", data={"company": "Хлебница", "name": "Ольга", "email": "olga@example.com", "password": "hleb-i-sol-7"})
+    assert ask.url.path == "/tg/connect" and "Марина, @marina" in ask.text and not rows("SELECT * FROM telegrams")
+    assert phone.post("/tg/connect").url.path == "/app/start"  # дальше вписывает пекарни
+    assert [(chat, text[:6]) for chat, text, _ in post(bot)] == [(7, "Готово")]
+    assert new_client().post("/tg", data={"data": opened(7), "to": "/signup"}).url.path == "/app/start"  # второй раз не регистрируем
+
+
+def test_signup_without_telegram_goes_straight_on(new_client, bot):
+    page = new_client().post("/signup", data={"company": "Хлебница", "name": "Ольга", "email": "olga@example.com", "password": "hleb-i-sol-7"})
+    assert page.url.path == "/app/start"
+
+
 def test_someone_elses_link_changes_nothing(new_client, bot, pair):
     """Вошедшему подсунули ссылку с чужим Telegram: сам он не подключится и в чужую учётку не попадёт."""
     owner, _ = pair

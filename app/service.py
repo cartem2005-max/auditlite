@@ -57,26 +57,26 @@ def new_password(password: str) -> str:
     return password
 
 
-def add_user(con, company_id: int, name: str, role: str, email: str, password: str) -> int:
+def add_user(con, company_id: int, name: str, role: str, email: str, password: str, secret: str = "") -> int:
     """Проверяющий входит под своей почтой, пекарня под логином, одним на всю смену."""
     if len(password) < 8:
         raise ServiceError("Пароль от 8 знаков")
     if security.like_login(password, email) or security.like_login(_latin(password), email):
         raise ServiceError("Пароль повторяет логин, такой легко подобрать")
+    secret = secret or security.hash_password(password)  # считается долго, поэтому до записи: базу в это время ждут другие
     lock(con)
     if con.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
         raise ServiceError("С этой почтой уже есть учётка, войдите в неё")
-    return insert(con, "users", company_id=company_id, name=name, role=role, email=email,
-                  password_hash=security.hash_password(password), created_at=utcnow())
+    return insert(con, "users", company_id=company_id, name=name, role=role, email=email, password_hash=secret, created_at=utcnow())
 
 
-def add_checker(con, company_id: int, name: str, email: str, password: str) -> int:
+def add_checker(con, company_id: int, name: str, email: str, password: str, secret: str = "") -> int:
     email, name = email.strip().lower(), name.strip()[:80]
     if not name:
         raise ServiceError("Напишите имя")
     if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise ServiceError("Проверьте почту")
-    return add_user(con, company_id, name, CHECKER, email, password)
+    return add_user(con, company_id, name, CHECKER, email, password, secret)
 
 
 def _latin(name: str) -> str:
@@ -128,11 +128,12 @@ def known_tz(name: str) -> str:
 
 
 def add_point(con, company_id: int, name: str, password: str, tz: str = "") -> int:
+    secret = security.hash_password(password)  # считается долго, поэтому до того, как занять базу
     lock(con)
     name = _free_name(con, company_id, name)
     if len(point_list(con, company_id)) >= config.POINTS_LIMIT:
         raise ServiceError(f"В одной сети до {config.POINTS_LIMIT} пекарен")
-    account = add_user(con, company_id, name, STAFF, make_login(con, name), password)
+    account = add_user(con, company_id, name, STAFF, make_login(con, name), password, secret)
     return insert(con, "points", company_id=company_id, name=name, user_id=account, tz=known_tz(tz))
 
 
@@ -474,12 +475,16 @@ def with_fixes(con, audit_id: int, accepted_only: bool = False) -> scoring.Resul
                               for r in items(con, audit_id)])
 
 
+def new_due(con, task: sqlite3.Row, now: datetime) -> datetime:
+    expired = con.execute("SELECT 1 FROM expiry_reads WHERE audit_item_id=? AND state='expired'", (task["audit_item_id"],)).fetchone()
+    return task_rules.again(now, datetime.fromisoformat(task["due_at"]), expired_product=bool(expired))
+
+
 def reopen_task(con, task: sqlite3.Row, comment: str, now: datetime) -> None:
     task = _fresh(con, task)
     status = task_rules.reopen(task["status"], comment)
     old = con.execute("SELECT COUNT(*) FROM photos WHERE task_id=?", (task["id"],)).fetchone()[0]
-    expired = con.execute("SELECT 1 FROM expiry_reads WHERE audit_item_id=? AND state='expired'", (task["audit_item_id"],)).fetchone()
-    due = task_rules.due(now, expired_product=bool(expired), critical=True)
+    due = new_due(con, task, now)
     con.execute("UPDATE tasks SET status=?, closed_at=NULL, photos_before_return=?, return_comment=?, due_at=? WHERE id=?",
                 (status, old, comment.strip()[:500], due.isoformat(timespec="minutes"), task["id"]))
 

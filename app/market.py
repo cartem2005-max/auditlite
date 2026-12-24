@@ -59,12 +59,20 @@ def clean_contact(text: str) -> str:
         return "@" + nick[1]
     if re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", text):
         return text
-    if re.fullmatch(r"[\d\s()+.-]+", text) and 10 <= len(re.sub(r"\D", "", text)) <= 15:
-        return text
+    digits = re.sub(r"\D", "", text)
+    if re.fullmatch(r"[\d\s()+.-]+", text) and len(set(digits)) > 2:
+        if len(digits) == 10 and digits[0] == "9" and "+" not in text:  # без кода страны так пишут только в России
+            digits = "7" + digits
+        if len(digits) == 11 and digits[0] in "78":  # одним видом: один человек пишет номер то с восьмёркой, то с плюсом
+            return "+7" + digits[1:]
+        if (10 if "+" in text else 11) <= len(digits) <= 15 and digits[0] not in "078":
+            return "+" + digits
+        raise ServiceError("Проверьте контакт. В номере не хватает цифры или есть лишняя")
     raise ServiceError("Проверьте контакт. Подойдёт телефон с кодом, ник в Telegram вида @nik или почта")
 
 
-def add_lead(con: sqlite3.Connection, name: str, contact: str, size: str, agreed: bool, source: str) -> int:
+def add_lead(con: sqlite3.Connection, name: str, contact: str, size: str, agreed: bool, source: str) -> str:
+    """Возвращает контакт, каким он записан: человек увидит его и заметит опечатку."""
     name = " ".join(name.split())[:80]
     if not name:
         raise ServiceError("Напишите, как к вам обращаться")
@@ -76,18 +84,19 @@ def add_lead(con: sqlite3.Connection, name: str, contact: str, size: str, agreed
     same = con.execute("SELECT id FROM leads WHERE contact=? AND created_at>?", (contact, ago(1))).fetchone()
     if same:  # нажал дважды или решил поправить имя: заявка всё равно одна
         con.execute("UPDATE leads SET name=?, size=? WHERE id=?", (name, size, same["id"]))
-        return same["id"]
-    return insert(con, "leads", name=name, contact=contact, size=size, source=clean_source(source), created_at=utcnow())
+        return contact
+    insert(con, "leads", name=name, contact=contact, size=size, source=clean_source(source), created_at=utcnow())
+    return contact
 
 
 # --- Telegram ---
 
 def tell(lead: sqlite3.Row) -> None:
     text = f"Заявка с сайта\n{lead['name']}\n{lead['contact']}\nПекарен: {lead['size']}" + (f"\nОткуда: {lead['source']}" if lead["source"] else "")
-    request = urllib.request.Request(f"https://api.telegram.org/bot{config.TG_BOT_TOKEN}/sendMessage",
+    request = urllib.request.Request(f"{config.TG_API}/bot{config.TG_BOT_TOKEN}/sendMessage",
                                      json.dumps({"chat_id": config.TG_CHAT_ID, "text": text}).encode(),
                                      {"Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=10) as answer:  # noqa: S310 адрес постоянный
+    with urllib.request.urlopen(request, timeout=10) as answer:  # noqa: S310 адрес из настроек
         answer.read()
 
 

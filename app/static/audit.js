@@ -33,6 +33,7 @@ function choose(answer) {
 if (card) {
   let x0, y0, t0, dx = 0, on = false, armed = false;
   card.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;  // «Убрать фото» лежит на карточке
     if (!e.isPrimary && on) { on = false; return settle(); }  // второй палец: это щипок, а не ответ
     if (busy || e.button || !e.isPrimary) return;
     [x0, y0, t0, dx, on] = [e.clientX, e.clientY, e.timeStamp, 0, true];
@@ -70,6 +71,7 @@ if (card) {
   });
 }
 no?.addEventListener('close', settle);
+form.addEventListener('unsent', () => { if (!document.querySelector('dialog[open]')) settle(); else no.addEventListener('close', settle); });
 $('#create')?.addEventListener('click', () => {
   if (!form.reportValidity()) return;
   if (need && !no.querySelector('input[type=file]').files.length) {

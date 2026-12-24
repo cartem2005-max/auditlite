@@ -9,7 +9,7 @@
 <div class="trap" aria-hidden="true"><label>Сайт<input name="site" tabindex="-1" autocomplete="off"></label></div>
 <label>Как к вам обращаться<input name="name" required maxlength="80" autocomplete="name" value="{{ name or '' }}"></label>
 <label>Телефон, Telegram или почта<input name="contact" required maxlength="80" autocomplete="tel" autocapitalize="none" spellcheck="false" value="{{ contact or '' }}"></label>
-<fieldset class="pick"><legend>Сколько у вас пекарен</legend>{% for s in sizes %}<label><input type="radio" name="size" value="{{ s }}" required {{ "checked" if s == size }}><span>{{ s }}</span></label>{% endfor %}</fieldset>
+<div class="pick" role="radiogroup" aria-labelledby="many"><p id="many">Сколько у вас пекарен</p>{% for s in sizes %}<label><input type="radio" name="size" value="{{ s }}" required {{ "checked" if s == size }}><span>{{ s }}</span></label>{% endfor %}</div>
 <label class="agree"><input type="checkbox" name="agree" value="1" required><span>Согласен на обработку данных. <a href="{{ url('/privacy') }}" target="_blank">Что с ними будет</a></span></label>
 <div class="grow"></div>
 <button class="btn" style="margin-top:24px"><span data-wait="Отправляю">Оставить заявку</span></button>

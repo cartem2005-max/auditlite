@@ -1,8 +1,9 @@
 {% import "parts.html" as ui with context %}
 {% macro pic(name, w=600, h=511) %}<img src="{{ url('/static/pics/site/' ~ name ~ '.webp') }}" width="{{ w }}" height="{{ h }}" alt="" draggable="false">{% endmacro %}
+{% macro pack() %}{{ pic('pack', 640, 1067) }}<svg class="till" viewBox="0 0 640 1067" aria-hidden="true"><text transform="matrix(1 .0632 0 1 62 337)" textLength="293" lengthAdjust="spacingAndGlyphs">ГОДЕН ДО {{ year(-3) }}</text></svg>{% endmacro %}
 {% macro tick() %}<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{% endmacro %}
 {% macro fix() %}<div class="scr fix" data-n="2"><h4>Списать просроченное</h4><p class="due">Сегодня до 20:00</p>
-<button type="button" class="photo" data-fix aria-label="Убрать сливки с полки">{{ pic('fridge', 736, 1600) }}<span class="toss">{{ pic('pack', 640, 1067) }}</span><i class="flash"></i><b class="was">Было</b><b class="now">Стало</b></button>
+<button type="button" class="photo" data-fix aria-label="Убрать сливки с полки">{{ pic('fridge', 736, 1600) }}<span class="toss">{{ pack() }}</span><i class="flash"></i><b class="was">Было</b><b class="now">Стало</b></button>
 <button type="button" class="go hint" data-fix><span>Убрать и снять фото</span><span>{{ tick() }}Фото отправлено</span></button></div>{% endmacro %}
 {% macro shelf() %}<svg class="shelf" viewBox="-2600 0 5200 470" width="5200" height="470" aria-hidden="true"><use href="#v-shelf" x="-3040"/><use href="#v-shelf" x="3040"/><use href="#v-shelf"/></svg>{% endmacro %}
 <!doctype html>
@@ -42,7 +43,7 @@
 <li><button type="button" data-go="2"><b>Исправили</b><span>Пекарня убрала сливки и прислала фото.</span></button></li>
 <li><button type="button" data-go="3"><b>Вы всё видите</b><span>Какая пекарня в порядке, а какая нет.</span></button></li>
 </ol><p class="tell"></p></div>
-<div class="side" aria-hidden="true"><div class="read"><p>Годен до</p><strong>{% for c in "21.12.26" %}<i style="--i:{{ loop.index0 }}">{{ c }}</i>{% endfor %}</strong><p class="late">Просрочены на 3 дня</p></div></div>
+<div class="side" aria-hidden="true"><div class="read"><p>Годен до</p><strong>{% for c in year(-3) %}<i style="--i:{{ loop.index0 }}">{{ c }}</i>{% endfor %}</strong><p class="late">Просрочены на 3 дня</p></div></div>
 <div class="side mate"><div class="phone"><div class="front"><div class="lens"></div><p class="bar" aria-hidden="true"><span>9:40</span><b>Речная</b></p><span class="isl" aria-hidden="true"></span></div></div></div>
 </section>
 
@@ -78,28 +79,28 @@
 <div class="rail"><div class="hold"><div class="phone main">
 <div class="front"><div class="lens">
 <div class="scr on lamp" data-n="0" aria-hidden="true"><div class="lite">{{ shelf() }}
-<i class="hit" data-x="0" data-text="Молоко, просрочено на 2 дня" style="left:-66px;top:43px;height:184px"><b>22.12</b></i>
-<i class="hit" data-x="320" data-text="Торт, просрочен на 1 день" style="left:254px;top:290px;height:162px"><b>23.12</b></i>
-<i class="hit" data-x="800" data-text="Круассан, просрочен на 1 день" style="left:734px;top:290px;height:162px"><b>23.12</b></i>
-<i class="hit" data-x="-320" data-text="Крем, просрочен на 4 дня" style="left:-386px;top:290px;height:162px"><b>20.12</b></i>
-<i class="hit" data-x="-800" data-text="Торт, просрочен на 3 дня" style="left:-866px;top:290px;height:162px"><b>21.12</b></i>
+<i class="hit" data-x="0" data-text="Молоко, просрочено на 2 дня" style="left:-66px;top:43px;height:184px"><b>{{ day(-2) }}</b></i>
+<i class="hit" data-x="320" data-text="Торт, просрочен на 1 день" style="left:254px;top:290px;height:162px"><b>{{ day(-1) }}</b></i>
+<i class="hit" data-x="800" data-text="Круассан, просрочен на 1 день" style="left:734px;top:290px;height:162px"><b>{{ day(-1) }}</b></i>
+<i class="hit" data-x="-320" data-text="Крем, просрочен на 4 дня" style="left:-386px;top:290px;height:162px"><b>{{ day(-4) }}</b></i>
+<i class="hit" data-x="-800" data-text="Торт, просрочен на 3 дня" style="left:-866px;top:290px;height:162px"><b>{{ day(-3) }}</b></i>
 </div><i class="flash"></i><p class="cap"><span>Подвигайте телефон</span></p></div>
 
-<div class="scr cam" data-n="1" data-time="9:12">{{ pic('fridge', 736, 1600) }}<div class="inpack">{{ pic('pack', 640, 1067) }}</div>
+<div class="scr cam" data-n="1" data-time="9:12">{{ pic('fridge', 736, 1600) }}<div class="inpack">{{ pack() }}</div>
 <svg class="corners" viewBox="0 0 300 300" preserveAspectRatio="none" aria-hidden="true"><path d="M2 46V26Q2 2 26 2h20M254 2h20q24 0 24 24v20M298 254v20q0 24-24 24h-20M46 298H26q-24 0-24-24v-20"/></svg>
 <i class="beam"></i><i class="flash"></i>
 <button type="button" class="shutter" aria-label="Сфотографировать"><i></i></button>
-<div class="sheet"><p>Сливки 33 %</p><strong>21.12.26</strong><p class="late">Просрочены на 3 дня</p><button type="button" class="go" data-go="2">Отправить в пекарню</button></div></div>
+<div class="sheet"><p>Сливки 33 %</p><strong>{{ year(-3) }}</strong><p class="late">Просрочены на 3 дня</p><button type="button" class="go" data-go="2">Создать задачу</button></div></div>
 
-<div class="scr sent" data-n="2" data-time="9:14" aria-hidden="true"><h4>Списать просроченное</h4><p class="due">Речная, сегодня до 20:00</p>
-<ol class="track"><li class="ok"><i>{{ tick() }}</i><span><b>Отправили</b><small>9:14</small></span></li><li class="ok"><i>{{ tick() }}</i><span><b>Пекарня увидела</b><small>9:20</small></span></li><li><i>{{ tick() }}</i><span><b>Прислали фото</b><small class="wait">ждём</small><small class="came">9:40</small></span></li></ol>
-<div class="photo small">{{ pic('fridge', 736, 1600) }}<span class="toss">{{ pic('pack', 640, 1067) }}</span></div></div>
+<div class="scr sent" data-n="2" data-time="9:41" aria-hidden="true"><h4>Списать просроченное</h4><p class="due">Речная, сегодня до 20:00</p>
+<ol class="track"><li class="ok"><i>{{ tick() }}</i><span><b>Отправили</b><small>9:40</small></span></li><li><i>{{ tick() }}</i><span><b>Прислали фото</b><small class="wait">ждём</small><small class="came">10:05</small></span></li></ol>
+<div class="photo small">{{ pic('fridge', 736, 1600) }}<span class="toss">{{ pack() }}</span></div></div>
 {{ fix() }}
 
-<div class="scr boss" data-n="3" data-time="9:41"><h4><span>Речная прислала фото</span><span>Срочных проблем нет</span></h4>
-<div class="ab"><div class="photo">{{ pic('fridge', 736, 1600) }}<span class="toss">{{ pic('pack', 640, 1067) }}</span><b>Было</b></div><div class="photo">{{ pic('fridge', 736, 1600) }}<b>Стало</b></div></div>
+<div class="scr boss" data-n="3" data-time="10:06"><h4><span>Речная прислала фото</span><span>Срочных проблем нет</span></h4>
+<div class="ab"><div class="photo">{{ pic('fridge', 736, 1600) }}<span class="toss">{{ pack() }}</span><b>Было</b></div><div class="photo">{{ pic('fridge', 736, 1600) }}<b>Стало</b></div></div>
 <button type="button" class="go hint" data-accept><span>Принять</span><span>{{ tick() }}Принято</span></button>
-<ul class="list"><li><span><b>Лесная</b><small>в работе одна задача</small></span><strong>90</strong></li><li><span><b>Речная</b><small class="wait">ждёт подтверждения</small><small class="came">всё исправили</small></span><strong>75</strong></li><li><span><b>Мира</b><small>всё в порядке</small></span><strong>100</strong></li></ul></div>
+<ul class="list"><li><span><b>Лесная</b><small>в работе одна задача</small></span><strong>90</strong></li><li><span><b>Речная</b><small class="wait">ждёт подтверждения</small><small class="came">всё исправили</small></span><strong><span class="wait">75</span><span class="came">100</span></strong></li><li><span><b>Мира</b><small>всё в порядке</small></span><strong>100</strong></li></ul></div>
 
 <div class="scr quiz" data-n="4" data-time="12:05"><p class="head"><span><b id="step">1</b> из {{ quiz|length }}</span><b class="pts">100</b></p><div class="stack">{% for item, due in quiz %}{% set img = picture(item.question, item.kind) %}
 <article class="card" data-cost="{{ item.points }}" data-fix="{{ item.task }}" data-due="{{ due }}"><div class="pic {{ img }}">{{ pic(img, 600, 732 if img == 'carton' else 511) }}</div>
@@ -119,7 +120,7 @@
 </div>
 <p class="bar" aria-hidden="true"><span id="clock">9:12</span><svg viewBox="0 0 28 14"><rect x="1" y="1" width="22" height="12" rx="4" fill="none" stroke="currentColor" stroke-width="1.500"/><rect x="3.500" y="3.500" width="15" height="7" rx="2" fill="currentColor"/><path d="M25 5v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></p>
 <span class="isl" aria-hidden="true"><em></em></span></div>
-<div class="pop" aria-hidden="true">{{ pic('pack', 640, 1067) }}</div>
+<div class="pop" aria-hidden="true">{{ pack() }}</div>
 </div></div></div>
 </main>
 

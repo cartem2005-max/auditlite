@@ -19,6 +19,11 @@ def due(now: datetime, *, expired_product: bool, critical: bool) -> datetime:
     return datetime.combine(now.date() + timedelta(days=1 if critical else 3), time(20))
 
 
+def again(now: datetime, before: datetime, *, expired_product: bool) -> datetime:
+    """Вернули на переделку: даём время до завтра. Если проверяющий ставил срок дальше, он остаётся."""
+    return max(before, due(now, expired_product=expired_product, critical=True))
+
+
 def submit(status: str, new_photos: int) -> str:
     if status != OPEN:
         raise TaskError("Фото уже отправлено")

@@ -14,6 +14,7 @@ def new_client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "READY_PASSWORD", "")
     for limit in guard.ALL:
         limit.seen.clear()
+    guard.UPLOADS.now.clear()
     opened = []
 
     def make():

@@ -14,6 +14,7 @@ from . import config
 
 FORM_BYTES = 64 * 1024  # вход, регистрация, заявка
 UPLOAD_BYTES = config.MAX_PHOTO_BYTES + 2 * 1024 * 1024  # запас, чтобы на фото чуть больше 10 МБ ответить словами
+CROWD = "Сейчас отправляют слишком много фото, попробуйте ещё раз через минуту"
 WAIT = "Слишком много попыток. Подождите 15 минут и попробуйте снова"
 
 
@@ -51,6 +52,29 @@ class Limit:
                 self.seen[key].pop()
 
 
+class Crowd:
+    """Сколько больших запросов принимаем одновременно. Каждое фото в пути занимает память, сотня разом роняет сервис."""
+
+    def __init__(self, total: int, each: int):
+        self.total, self.each = total, each
+        self.now: dict[str, int] = {}
+        self.lock = threading.Lock()
+
+    def enter(self, place: str) -> bool:
+        with self.lock:
+            if sum(self.now.values()) >= self.total or self.now.get(place, 0) >= self.each:
+                return False
+            self.now[place] = self.now.get(place, 0) + 1
+            return True
+
+    def leave(self, place: str) -> None:
+        with self.lock:
+            self.now[place] -= 1
+            if not self.now[place]:
+                del self.now[place]
+
+
+UPLOADS = Crowd(16, 6)  # всего и с одного адреса
 LOGIN_HERE = Limit(8, 900)  # один логин с одного адреса
 LOGIN_PLACE = Limit(40, 900)  # один адрес, любые логины
 LOGIN_EVERYWHERE = Limit(300, 3600)  # один логин со всех адресов сразу
@@ -105,6 +129,11 @@ def refusal(request: Request) -> tuple[int, str] | None:
     if int(size) > (FORM_BYTES if small else UPLOAD_BYTES):
         return 413, "Слишком большой файл. Фото до 10 МБ"
     return None
+
+
+def heavy(request: Request) -> bool:
+    size = request.headers.get("content-length", "")
+    return request.method == "POST" and size.isdigit() and int(size) > FORM_BYTES
 
 
 def from_our_page(request: Request) -> bool:

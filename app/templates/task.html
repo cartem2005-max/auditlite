@@ -22,5 +22,5 @@
 <div class="grow"></div>
 {% if task.status == "closed" %}<button class="lnk" type="button" data-open="back">Вернуть в работу</button>{% endif %}
 {% endif %}
-<dialog id="back" aria-labelledby="bh"><h2 id="bh">Что переделать?</h2><form method="post" action="{{ url('/app/tasks/%d/reopen' % task.id) }}"><input name="comment" required maxlength="500" aria-label="Что переделать" style="margin-top:14px"><button class="btn">Вернуть в пекарню</button></form><button class="lnk" type="button" data-close>Отмена</button></dialog>
+<dialog id="back" aria-labelledby="bh"><h2 id="bh">Что переделать?</h2><p class="mut" style="margin-top:8px">Новый срок: {{ again|moment }}</p><form method="post" action="{{ url('/app/tasks/%d/reopen' % task.id) }}"><input name="comment" required maxlength="500" aria-label="Что переделать" style="margin-top:14px"><button class="btn">Вернуть в пекарню</button></form><button class="lnk" type="button" data-close>Отмена</button></dialog>
 {% endblock %}

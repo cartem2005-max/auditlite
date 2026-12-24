@@ -76,7 +76,7 @@ def test_returned_three_times_in_a_row(clock, new_client, picture):
         owner.post("/app/tasks/1/reopen", data={"comment": f"переделать, раз {round_}"})
         page = shift.get("/my/tasks/1").text
         assert f"раз {round_}" in page and (round_ == 1 or f"раз {round_ - 1}" not in page)
-        assert tasks()[0]["due_at"] == f"2026-12-{24 + round_}T20:00"
+        assert tasks()[0]["due_at"] == f"2026-12-{max(26, 24 + round_)}T20:00"  # срок до 26-го ещё не вышел, раньше него не требуем
         assert "Вернули на доработку: 1" in shift.get("/my").text
         invariants()
     shift.post("/my/tasks/1", files=picture)

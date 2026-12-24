@@ -9,7 +9,7 @@
 <label>Где<select name="section">{% for s in sections %}<option {{ "selected" if item and item.section == s }}>{{ s }}</option>{% endfor %}</select></label>
 <fieldset><legend>Если нарушили</legend><div class="price">{% for p, name in ((3, "Мелочь"), (10, "Серьёзно"), (25, "Опасно")) %}<label><input type="radio" name="points" value="{{ p }}" {{ "checked" if (item.points if item else 10) == p }}><b>{{ name }}</b><small>минус {{ p }}</small></label>{% endfor %}</div></fieldset>
 <label class="flip"><span>Нужно фото</span><input type="checkbox" name="need_photo" value="1" {{ "checked" if item and item.need_photo }}><i></i></label>
-<label class="flip"><span>Это срок годности<small>Дату прочитает ИИ с фото</small></span><input type="checkbox" name="expiry" value="1" {{ "checked" if item and item.kind == "expiry" }}><i></i></label>
+<label class="flip"><span>Это срок годности<small>{{ "Дату прочитает ИИ с фото" if ai else "Срок посчитает сервис" }}</small></span><input type="checkbox" name="expiry" value="1" {{ "checked" if item and item.kind == "expiry" }}><i></i></label>
 {% if base %}<details><summary>Откуда этот пункт</summary><p><b>{{ base.source }}</b></p>{% if base.law %}<p class="mut" style="margin-top:6px">«{{ base.law }}»</p>{% else %}<p class="mut" style="margin-top:6px">В санитарных правилах этого нет, так принято в сетях</p>{% endif %}</details>{% endif %}
 <div class="grow"></div>
 <button class="btn" style="margin-top:24px">{{ "Готово" if item else "Добавить" }}</button></form>

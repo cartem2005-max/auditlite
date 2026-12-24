@@ -27,4 +27,9 @@
 #intro .cam::before { content: ""; position: absolute; left: 50%; top: 9px; width: 37px; height: 37px; margin-left: -21px; border: 2.6px solid #fff; border-radius: 50% }
 #intro .cam i { left: 50%; top: 16.5px; width: 27px; height: 27px; margin-left: -13.5px; border-radius: 50%; background: #fff; will-change: transform }
 #intro .paper { inset: 0; background: #fff; opacity: 0; will-change: opacity }
-@media (prefers-reduced-motion: reduce) { #intro { display: none } }
+/* Скрипт не загрузился: через четыре секунды страница открывается сама. */
+.playing:not(.warming, .shown) .land { animation: open .3s 4s both }
+.playing:not(.warming, .shown) #intro { animation: gone .3s 4s both }
+@keyframes open { from { opacity: 0 } to { opacity: 1 } }
+@keyframes gone { to { opacity: 0; visibility: hidden } }
+@media (prefers-reduced-motion: reduce) { #intro { display: none } .playing .land { opacity: 1 } }

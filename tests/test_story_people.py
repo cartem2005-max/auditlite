@@ -131,7 +131,7 @@ def test_newcomer_without_a_single_bakery(new_client):
     assert client.get("/app/me").status_code == 200
     assert client.get("/app/points/1").status_code == 404
     assert client.post("/app/audits", data={"point_id": 1, "template_id": 1}).status_code == 404
-    assert client.post("/app/start/done").url.path == "/app/checklist/about"
+    assert client.post("/app/start/done").url.path == "/app/checklist"  # ключа ИИ в тестах нет
     assert client.get("/app").url.path == "/app/start"  # пекарен всё ещё нет
     add_point(client, "Лесная")
     assert client.get("/app").url.path == "/app" and "Всё готово, можно проверять" in client.get("/app").text

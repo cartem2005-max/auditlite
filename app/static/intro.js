@@ -72,7 +72,7 @@
     addEventListener('resize', () => { if (main.clientWidth !== w && intro.isConnected) stop(); });
   };
 
-  if (seen || matchMedia('(prefers-reduced-motion:reduce)').matches) stop();
+  if (seen || performance.now() > 3500 || matchMedia('(prefers-reduced-motion:reduce)').matches) stop();  // приехали поздно: страница уже открыта, прятать её снова не надо
   else {
     main.classList.add('warming');
     // ждём шрифт и первый нарисованный кадр, иначе начало проскакивает

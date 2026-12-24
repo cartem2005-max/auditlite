@@ -109,7 +109,7 @@ def test_person_fixes_the_contact_and_sends_again(visitor):
         assert 'value="Олег"' in page.text and re.search(r'value="3–10" required checked', page.text)
     assert not rows("SELECT * FROM leads")
     assert visitor.post("/request", data=lead(contact="8 (999) 123-45-67")).url.path == "/request/done"
-    assert [r["contact"] for r in rows("SELECT contact FROM leads")] == ["8 (999) 123-45-67"]
+    assert [r["contact"] for r in rows("SELECT contact FROM leads")] == ["+79991234567"]
 
 
 @pytest.mark.parametrize("change, words", [({"name": "   "}, "как к вам обращаться"), ({"size": ""}, "сколько у вас пекарен"),

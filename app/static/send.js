@@ -13,12 +13,50 @@ HTMLFormElement.prototype.requestSubmit ??= function (button) {
 document.querySelectorAll('form.auto input[type=file]').forEach(i => i.addEventListener('change', () => { if (i.files.length) i.form.requestSubmit(); }));
 document.querySelectorAll('form.auto select').forEach(i => i.addEventListener('change', () => i.form.requestSubmit()));
 document.addEventListener('submit', e => {
-  if (e.target.dataset.sent) return e.preventDefault();
-  e.target.dataset.sent = '1';
-  if (e.target.id !== 'answer' || document.querySelector('dialog[open]')) e.target.querySelectorAll('.btn').forEach(b => b.classList.add('busy'));
-  const label = e.target.querySelector('[data-wait]');
-  if (label) label.textContent = label.dataset.wait;
+  const form = e.target;
+  if (form.dataset.sent) return e.preventDefault();
+  form.dataset.sent = '1';
+  form.querySelector('.lost')?.remove();
+  if (form.id !== 'answer' || document.querySelector('dialog[open]')) form.querySelectorAll('.btn').forEach(b => b.classList.add('busy'));
+  const label = form.querySelector('[data-wait]');
+  if (label) { label.dataset.was ??= label.textContent; label.textContent = label.dataset.wait; }
+  if (navigator.onLine === false) { e.preventDefault(); return unsent(form, OFFLINE); }
+  if (form.enctype === 'multipart/form-data' && 'submitter' in e) { e.preventDefault(); return carry(form, e.submitter); }
+  setTimeout(() => ready(form), 40000);  // страница так и не сменилась: кнопки снова живые
 });
+const OFFLINE = 'Нет связи. Ничего не пропало, попробуйте ещё раз';
+function ready(form) {
+  delete form.dataset.sent;
+  form.querySelectorAll('.busy').forEach(b => b.classList.remove('busy'));
+  const label = form.querySelector('[data-wait]');
+  if (label?.dataset.was) label.textContent = label.dataset.was;
+}
+// Не дошло. Всё набранное и снятое остаётся в форме, под кнопкой видно почему.
+function unsent(form, text) {
+  ready(form);
+  form.dispatchEvent(new Event('unsent'));
+  const line = Object.assign(document.createElement('p'), { className: 'lost', textContent: text });
+  line.setAttribute('role', 'alert');
+  const sheet = form.querySelector('dialog[open]') || form;
+  if (form.classList.contains('auto')) {  // снимок уже выбран, второй раз фотографировать не надо
+    const again = Object.assign(document.createElement('button'), { className: 'lnk', textContent: 'Отправить ещё раз' });
+    line.append(again);
+  }
+  sheet.append(line);
+}
+// Форма с фото. Отправляем сами: если связь оборвётся, браузер показал бы свою страницу ошибки и снимок пропал бы.
+async function carry(form, button) {
+  const data = new FormData(form), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 120000);
+  if (button?.name) data.set(button.name, button.value);
+  try {
+    const answer = await fetch(form.action, { method: 'POST', body: data, headers: { 'X-Script': '1' }, signal: stop.signal });
+    const to = answer.headers.get('X-To');
+    if (to) return location.assign(to);
+    const page = new DOMParser().parseFromString(await answer.text(), 'text/html');
+    if (answer.status === 413 || answer.status >= 500) return unsent(form, page.querySelector('main p')?.textContent || OFFLINE);
+    document.querySelector('main').replaceWith(page.querySelector('main'));  // пункт или задачу уже удалили
+  } catch { unsent(form, OFFLINE); } finally { clearTimeout(timer); }
+}
 document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.open).showModal()));
 // Шторку закрывает кнопка или нажатие мимо неё.
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));

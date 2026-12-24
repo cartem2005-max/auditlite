@@ -119,7 +119,10 @@ def test_without_ai_owner_does_it_by_hand(owner, monkeypatch, case):
     monkeypatch.setattr(drafter, "ask", lambda about, model=None: drafter.FAILED)
     page = owner.post(LIST + "/about", data={"about": STORY})
     assert page.url.path == LIST and "Отметьте сами" in page.text
-    assert STORY in owner.get(LIST + "/about").text  # рассказ не пропал
+    if case == "no_key":  # читать рассказ некому, поэтому о нём и не просим
+        assert owner.get(LIST + "/about").url.path == LIST and "Рассказать словами" not in page.text
+    else:
+        assert STORY in owner.get(LIST + "/about").text  # рассказ не пропал
     owner.post(LIST + "/features/coffee", data={"has": "1"})
     assert "Кофемашину помыли по инструкции" in questions("draft")
 

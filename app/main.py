@@ -25,6 +25,7 @@ from .pictures import picture
 HERE = Path(__file__).parent
 COOKIE = "sid"
 TICKET = "tg"  # кто открыл сервис из бота, пока он вводит пароль
+LEFT = "left"  # контакт из заявки: человек увидит его на следующей странице и заметит опечатку
 SAID = "said"  # почему не получилось: показываем один раз на следующей странице
 POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
           "font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; form-action 'self'; "
@@ -184,13 +185,15 @@ def site(request: Request):
     """Реклама ведёт только к заявке. Вход в сервис живёт отдельно, на /enter.
 
     Новых людей зовём в бота, только когда на /privacy написано, кому они пишут."""
-    return page(request, "site.html", quiz=market.QUIZ, features=market.FEATURES, base=len(catalog.BASE), sizes=market.SIZES,
+    today = service.local_now("Europe/Moscow").date()
+    return page(request, "site.html", day=lambda shift: f"{today + timedelta(days=shift):%d.%m}", year=lambda shift: f"{today + timedelta(days=shift):%d.%m.%y}", quiz=market.QUIZ, features=market.FEATURES, base=len(catalog.BASE), sizes=market.SIZES,
                 leads=bool(config.LEADS_OWNER), bot=config.TG_BOT_NAME if config.LEADS_OWNER else "")
 
 
 @web.get("/enter")
 def enter(request: Request):
-    return page(request, "enter.html")
+    today = service.local_now("Europe/Moscow").date()
+    return page(request, "enter.html", day=lambda shift: f"{today + timedelta(days=shift):%d.%m}")
 
 
 # --- заявка с сайта ---
@@ -224,16 +227,21 @@ def request_save(request: Request, con: Db, after: BackgroundTasks, name: Annota
     try:
         if busy:
             raise service.ServiceError(guard.WAIT)
-        market.add_lead(con, name, contact, size, agree, source)
+        kept = market.add_lead(con, name, contact, size, agree, source)
     except service.ServiceError as error:
         return page(request, "request.html", 429 if busy else 400, sizes=market.SIZES, error=str(error), name=name[:80], contact=contact[:80], size=size)
     after.add_task(market.bell.set)  # к этому моменту заявка уже записана
-    return go("/request/done")
+    response = go("/request/done")
+    response.set_cookie(LEFT, quote(kept), max_age=600, httponly=True, samesite="lax", secure=config.COOKIE_SECURE, path=config.BASE_PATH or "/")
+    return response
 
 
 @web.get("/request/done", dependencies=[Depends(leads_open)])
 def request_done(request: Request):
-    return page(request, "message.html", title="Заявка у нас", text="Напишем или позвоним по контакту, который вы оставили.")
+    left = unquote(request.cookies.get(LEFT, ""))[:80]
+    if not left:  # открыли адрес, а заявку не оставляли
+        return go("/request")
+    return page(request, "message.html", title="Заявка у нас", text=f"Напишем или позвоним: {left}", fix="/request")
 
 
 @web.get("/privacy", dependencies=[Depends(leads_open)])
@@ -278,8 +286,9 @@ def signup(request: Request, con: Db, company: Annotated[str, Form()], name: Ann
             raise service.ServiceError(guard.WAIT)
         if not company.strip():
             raise service.ServiceError("Напишите название сети")
+        secret = security.hash_password(service.new_password(password))  # до первой записи, иначе остальные ждут базу
         company_id = db.insert(con, "companies", name=company.strip()[:80], created_at=db.utcnow())
-        user_id = service.add_checker(con, company_id, name, email, service.new_password(password))
+        user_id = service.add_checker(con, company_id, name, email, password, secret)
         if busy := not guard.SIGNUP.hit(place):
             raise service.ServiceError(guard.WAIT)
     except service.ServiceError as error:
@@ -506,11 +515,13 @@ def own_question(con: sqlite3.Connection, item_id: int, company_id: int) -> sqli
 
 @web.get(LIST)
 def checklist_page(request: Request, con: Db, company: Company, error: Said):
-    return page(request, "checklist.html", company=company, error=error, **checklist.overview(con, company["id"]))
+    return page(request, "checklist.html", company=company, error=error, ai=drafter.enabled(), **checklist.overview(con, company["id"]))
 
 
 @web.get(LIST + "/about")
 def about_page(request: Request, con: Db, company: Company, error: Said):
+    if not drafter.enabled():  # читать рассказ некому, отметить самому можно в чек-листе
+        return go(LIST, error)
     return show_about(request, con, company, error)
 
 
@@ -543,14 +554,14 @@ def restore_question(con: Db, company: Company, key: str):
 
 @web.get(LIST + "/items/new")
 def new_question(request: Request, company: Company, error: Said, text: str = ""):
-    return page(request, "item.html", company=company, item=None, base=None, text=text[:140], sections=catalog.SECTIONS, error=error)
+    return page(request, "item.html", company=company, item=None, base=None, text=text[:140], sections=catalog.SECTIONS, ai=drafter.enabled(), error=error)
 
 
 @web.get(LIST + "/items/{item_id}")
 def question_page(request: Request, con: Db, company: Company, item_id: int, error: Said):
     item = own_question(con, item_id, company["id"])
     return page(request, "item.html", company=company, item=item, base=catalog.ITEMS.get(item["key"]), text=item["question"],
-                sections=catalog.SECTIONS, error=error)
+                sections=catalog.SECTIONS, ai=drafter.enabled(), error=error)
 
 
 class Question:
@@ -769,6 +780,7 @@ def add_photo(con: Db, company: Company, audit_id: int, pos: int, photo: Annotat
 
 @web.post("/app/audits/{audit_id}/{pos}/photo/{photo_id}/delete")
 def delete_photo(con: Db, company: Company, audit_id: int, pos: int, photo_id: int):
+    db.lock(con)  # «Завершить» в ту же секунду увидит либо фото, либо что его уже нет
     audit, item = own_item(con, audit_id, pos, company["id"])
     row = con.execute("SELECT * FROM photos WHERE id=? AND audit_item_id=?", (photo_id, item["id"])).fetchone()
     if row and not audit["finished_at"]:
@@ -860,7 +872,7 @@ def task_for_checker(request: Request, con: Db, company: Company, task_id: int, 
     point = own(con, "point_list", task["point_id"], company["id"])
     left = con.execute("SELECT COUNT(*) FROM task_list WHERE audit_id=? AND status='review'", (task["audit_id"],)).fetchone()[0]
     return page(request, "task.html", company=company, task=with_overdue(task, point["tz"]), point=point, error=error,
-                left=left, **task_photos(con, task))
+                left=left, again=service.new_due(con, task, service.local_now(point["tz"])).isoformat(), **task_photos(con, task))
 
 
 @web.post("/app/tasks/{task_id}/accept")
@@ -1001,6 +1013,13 @@ def huge_number(request: Request, _: Exception):
     return sorry(request, 404)  # номер длиннее, чем бывает в базе
 
 
+@app.exception_handler(sqlite3.OperationalError)
+def crowded(request: Request, error: sqlite3.OperationalError):
+    if "locked" not in str(error):
+        raise error
+    return sorry(request, 503, "Сейчас много людей сразу. Подождите минуту и попробуйте снова.")
+
+
 @app.exception_handler(Exception)
 def broken(request: Request, _: Exception):
     return locked(request, sorry(request, 500, "Попробуйте ещё раз чуть позже."))  # эта страница идёт мимо safe_headers
@@ -1008,8 +1027,26 @@ def broken(request: Request, _: Exception):
 
 @app.middleware("http")
 async def safe_headers(request: Request, call_next):
-    refused = guard.refusal(request)
-    return locked(request, sorry(request, *refused) if refused else await call_next(request))
+    if refused := guard.refusal(request):
+        return locked(request, sorry(request, *refused))
+    if not guard.heavy(request):
+        return locked(request, to_script(request, await call_next(request)))
+    place = guard.visitor(request)
+    if not guard.UPLOADS.enter(place):
+        return locked(request, sorry(request, 503, guard.CROWD))
+    try:
+        return locked(request, to_script(request, await call_next(request)))
+    finally:
+        guard.UPLOADS.leave(place)
+
+
+def to_script(request: Request, response: Response) -> Response:
+    """Форму с фото отправляет скрипт, чтобы при обрыве связи снимок остался в форме. Адрес следующей страницы отдаём ему, перейдёт он сам."""
+    if response.status_code == 303 and "x-script" in request.headers:
+        response.status_code = 200
+        response.headers["X-To"] = response.headers["location"]
+        del response.headers["location"]
+    return response
 
 
 def locked(request: Request, response: Response) -> Response:

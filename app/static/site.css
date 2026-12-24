@@ -94,7 +94,7 @@ h4{font-size:32px;line-height:1.08}.scr small{display:block;font-size:19px;line-
 
 /* камера: снимок, пачка выпрыгивает из экрана, снизу прочитанный срок */
 .cam{padding:0;background:#9aa7af}.cam>img{position:absolute;left:0;top:0;width:340px;height:740px;transition:filter .5s,transform .8s var(--ease)}
-.inpack,.pop{position:absolute;left:63px;top:176px;width:277px}.inpack img,.pop img{display:block;width:100%;height:auto}
+.till{position:absolute;left:0;top:0;width:100%;height:auto;font:500 30.6px Consolas,Menlo,monospace;fill:#26262a}.inpack,.pop{position:absolute;left:63px;top:176px;width:277px}.inpack img,.pop img{display:block;width:100%;height:auto}
 .corners{position:absolute;left:44px;top:150px;width:290px;height:480px;overflow:visible;transition:transform .7s var(--spring),opacity .3s;animation:breathe 2.4s ease-in-out infinite}.corners path{fill:none;stroke:#fff;stroke-width:5;stroke-linecap:round;vector-effect:non-scaling-stroke}@keyframes breathe{50%{scale:.975}}
 .beam{position:absolute;left:44px;top:170px;width:290px;height:90px;opacity:0;background:linear-gradient(#fff0,#fffc);border-bottom:3px solid #fff}.cam.on:not(.shot) .beam{animation:beam 2.4s ease-in-out infinite}@keyframes beam{0%{opacity:0;transform:none}15%,80%{opacity:.75}100%{opacity:0;transform:translateY(360px)}}
 .shutter{position:absolute;left:50%;bottom:26px;width:84px;height:84px;margin-left:-42px;padding:7px;border:5px solid #fff;border-radius:50%;background:none;transition:opacity .2s,transform .3s var(--ease)}.shutter i{display:block;height:100%;border-radius:50%;background:#fff}.shutter:active{transform:scale(.9)}

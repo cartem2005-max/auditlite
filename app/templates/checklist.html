@@ -11,7 +11,7 @@
 {% if missing %}<h2>Этого в базе нет</h2><p class="mut">Если важно, добавьте свой пункт</p><ul class="rows">{% for m in missing %}<li><a class="row" href="{{ url('/app/checklist/items/new') }}?text={{ m|urlencode }}"><span><b>«{{ m }}»</b></span>{{ ui.icon("right") }}</a></li>{% endfor %}</ul>{% endif %}
 <h2 id="have">Что у вас есть</h2><p class="mut">Нажмите, если не так: пункты добавятся или уйдут</p>
 <div class="chips">{% for f, on in features %}<form method="post" action="{{ url('/app/checklist/features/%s' % f.key) }}"><input type="hidden" name="has" value="{{ 0 if on else 1 }}"><button aria-pressed="{{ 'true' if on else 'false' }}">{{ f.name }}</button></form>{% endfor %}</div>
-<a class="btn sec" style="margin-top:20px" href="{{ url('/app/checklist/about') }}">{{ "Изменить рассказ" if template.about else "Рассказать словами" }}</a>
+{% if ai %}<a class="btn sec" style="margin-top:20px" href="{{ url('/app/checklist/about') }}">{{ "Изменить рассказ" if template.about else "Рассказать словами" }}</a>{% endif %}
 <h2>Все пункты</h2>
 {% for name, list in sections %}<details {{ "open" if not draft and loop.first }}><summary>{{ name }}: {{ list|length }}</summary><ul class="rows">{% for i in list %}{{ line(i) }}{% endfor %}</ul></details>{% endfor %}
 {% if gone %}<details><summary>Убрали: {{ gone|length }}</summary><ul class="rows">{% for i in gone %}<li class="row"><span><b>{{ i.question }}</b><small>{{ i.source }}</small></span><form method="post" action="{{ url('/app/checklist/restore/%s' % i.key) }}"><button class="mini">Вернуть</button></form></li>{% endfor %}</ul></details>{% endif %}

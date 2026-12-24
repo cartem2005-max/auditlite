@@ -1,6 +1,8 @@
 """Сквозной сценарий через настоящие страницы, как в браузере."""
 from datetime import datetime, timedelta
 
+import pytest
+
 from app import bakery, config, db, service
 
 
@@ -245,9 +247,11 @@ def test_roles_do_not_mix(new_client, picture, monkeypatch):
     assert one("SELECT status FROM tasks WHERE id=?", task["id"])[0] == "open"
 
 
-def test_new_network_is_set_up_step_by_step(new_client):
+@pytest.mark.parametrize("ai", [True, False])
+def test_new_network_is_set_up_step_by_step(new_client, monkeypatch, ai):
     """Регистрация, пекарни со входом, первая проверка. Без пекарен дальше не пускаем."""
     client = new_client()
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "sk-test" if ai else "")
     assert 'href="/signup"' in client.get("/enter").text
     client.post("/signup", data={"company": "Хлеб", "name": "Пётр", "email": "p@example.com", "password": "anna-hleb-2"})
     assert client.get("/app").url.path == "/app/start"
@@ -259,7 +263,10 @@ def test_new_network_is_set_up_step_by_step(new_client):
         assert page.url.path == "/app/start" and f"Логин: {login}<" in page.text and "Готово" in page.text
 
     page = client.post("/app/start/done")
-    assert page.url.path == "/app/checklist/about" and "Взять готовый на 20 пунктов" in page.text
+    if ai:
+        assert page.url.path == "/app/checklist/about" and "Взять готовый на 20 пунктов" in page.text
+    else:  # ключа нет: сразу кнопки «Что у вас есть», обещать чтение рассказа нечестно
+        assert page.url.path == "/app/checklist" and "Что у вас есть" in page.text and "ИИ" not in page.text
     assert client.post("/app/start/done").url.path == "/app"  # второе нажатие
     assert "Всё готово, можно проверять" in client.get("/app").text
     assert one("SELECT COUNT(*) FROM templates")[0] == 1

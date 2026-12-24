@@ -3,6 +3,7 @@ import hmac
 import re
 import secrets
 import sqlite3
+import threading
 from datetime import datetime, timedelta, timezone
 
 from .db import insert
@@ -25,15 +26,22 @@ def like_login(password: str, login: str) -> bool:
     return bool(letters[0]) and letters[0] == letters[1]
 
 
+_hands = threading.BoundedSemaphore(4)  # каждый пароль берёт 16 МБ памяти, поэтому больше четырёх сразу не считаем
+
+
+def _scrypt(password: str, salt: bytes) -> str:
+    with _hands:
+        return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex()
+
+
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
-    return salt.hex() + ":" + hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex()
+    return salt.hex() + ":" + _scrypt(password, salt)
 
 
 def check_password(password: str, stored: str) -> bool:
     salt, digest = stored.split(":")
-    probe = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1).hex()
-    return hmac.compare_digest(probe, digest)
+    return hmac.compare_digest(_scrypt(password, bytes.fromhex(salt)), digest)
 
 
 NOBODY = hash_password(secrets.token_hex(16))  # с ним сверяем пароль, когда логина нет: ответ идёт столько же времени

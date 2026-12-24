@@ -51,7 +51,8 @@ def test_bad_request_keeps_what_was_typed(site, change, words):
 
 
 @pytest.mark.parametrize("typed, saved", [
-    ("https://t.me/oleg_hleb", "@oleg_hleb"), ("t.me/oleg_hleb/", "@oleg_hleb"), ("+7 (912) 345-67-89", "+7 (912) 345-67-89"),
+    ("https://t.me/oleg_hleb", "@oleg_hleb"), ("t.me/oleg_hleb/", "@oleg_hleb"), ("+7 (912) 345-67-89", "+79123456789"), ("8 912 345 67 89", "+79123456789"), ("912 345-67-89", "+79123456789"),
+    ("+998 90 123-45-67", "+998901234567"), ("375291234567", "+375291234567"),
     (" oleg@hleb.ru ", "oleg@hleb.ru")])
 def test_contact_forms(typed, saved):
     assert market.clean_contact(typed) == saved
@@ -64,7 +65,7 @@ def test_twice_is_one_request(site):
 
 
 def test_robot_and_flood(site):
-    assert site.post("/request", data=GOOD | {"site": "http://spam"}).url.path == "/request/done"
+    assert site.post("/request", data=GOOD | {"site": "http://spam"}).url.path == "/request"
     assert not rows("SELECT * FROM leads")
     codes = [site.post("/request", data=GOOD | {"contact": f"+7912000{n:04}"}).status_code for n in range(12)]
     assert codes[0] == 200 and codes[-1] == 429 and one("SELECT COUNT(*) FROM leads")[0] == 10

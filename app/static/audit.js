@@ -71,7 +71,7 @@ if (card) {
   });
 }
 no?.addEventListener('close', settle);
-form.addEventListener('unsent', () => { if (!document.querySelector('dialog[open]')) settle(); else no.addEventListener('close', settle); });
+form.addEventListener('unsent', () => { no?.addEventListener('close', settle); if (!document.querySelector('dialog[open]')) settle(); });
 $('#create')?.addEventListener('click', () => {
   if (!form.reportValidity()) return;
   if (need && !no.querySelector('input[type=file]').files.length) {

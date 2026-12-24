@@ -1,7 +1,7 @@
 """Балл, уровень, задачи, возвраты и сроки годности внутри проверки."""
 import pytest
 
-from app import db, service
+from app import config, db, service
 from test_flow import one, rows, write
 from helpers import (audit, clock, image, main_screen, owner_of, quick_disk, quick_passwords, shift_of, start,  # noqa: F401
                                status, upload)
@@ -121,13 +121,32 @@ def test_accept_needs_a_photo_and_works_once(two_dangers):
     assert one("SELECT closed_at FROM tasks WHERE id=1")[0] == closed
 
 
-def test_second_send_from_the_bakery_replaces_the_photo(two_dangers):
-    _, shift, picture = two_dangers
+def test_photos_from_two_phones_both_reach_the_checker(two_dangers):
+    """Раньше второе фото молча стирало первое."""
+    client, shift, picture = two_dangers
+    names = lambda: [r["filename"] for r in rows("SELECT filename FROM photos WHERE task_id=1 ORDER BY id")]  # noqa: E731
     shift.post("/my/tasks/1", files=picture)
-    before = one("SELECT id FROM photos WHERE task_id=1")[0]
     shift.post("/my/tasks/1", files=picture)
-    assert one("SELECT id FROM photos WHERE task_id=1")[0] != before
-    assert one("SELECT COUNT(*) FROM photos WHERE task_id=1")[0] == 1
+    first, second = names()
+    page = client.get("/app/tasks/1").text
+    assert page.index(second) < page.index(first) and page.count("Ещё фото</span>") == 1  # свежее первым
+    client.post("/app/tasks/1/reopen", data={"comment": "грязно"})
+    shift.post("/my/tasks/1", files=picture)
+    page = client.get("/app/tasks/1").text
+    assert names()[2] in page and first not in page and second not in page  # после возврата старые не мешают
+    client.post("/app/tasks/1/accept")
+    assert status() == "closed"
+
+
+def test_bakery_cannot_send_photos_without_end(two_dangers):
+    client, shift, picture = two_dangers
+    for _ in range(config.FIXES_PER_TASK):
+        shift.post("/my/tasks/1", files=picture)
+    assert "Фото уже у проверяющего" in shift.post("/my/tasks/1", files=picture).text
+    assert one("SELECT COUNT(*) FROM photos WHERE task_id=1")[0] == config.FIXES_PER_TASK
+    client.post("/app/tasks/1/reopen", data={"comment": "ещё раз"})
+    shift.post("/my/tasks/1", files=picture)
+    assert status() == "review"
 
 
 def test_returned_expired_product_is_still_due_today(new_client, picture, clock):

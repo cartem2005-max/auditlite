@@ -50,21 +50,33 @@ function unsent(form, text) {
 }
 // Форма с фото. Отправляем сами: если связь оборвётся, браузер показал бы свою страницу ошибки и снимок пропал бы.
 async function carry(form, button, turn = 1) {
-  const data = new FormData(form), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 120000);
+  const data = new FormData(form), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 270000);
   if (button?.name) data.set(button.name, button.value);
+  form.cancel = () => stop.abort(form.cancel);
   try {
     const answer = await fetch(form.action, { method: 'POST', body: data, headers: { 'X-Script': '1' }, signal: stop.signal });
     const to = answer.headers.get('X-To');
     if (to) return location.assign(to);
     if (answer.status === 503 && turn < 8) {  // фото шлют все сразу: повторяем сами, снимок у нас
       say(form, 'Сервис занят. Подождите немного, отправим сами');
-      return setTimeout(() => carry(form, button, turn + 1), 2000 + Math.random() * 4000);
+      const next = setTimeout(() => carry(form, button, turn + 1), 2000 + Math.random() * 4000);
+      form.cancel = () => { clearTimeout(next); dropped(form); };
+      return;
     }
     const page = new DOMParser().parseFromString(await answer.text(), 'text/html');
     if (answer.status === 413 || answer.status >= 500) return unsent(form, page.querySelector('main p')?.textContent || OFFLINE);
     document.querySelector('main').replaceWith(page.querySelector('main'));  // пункт или задачу уже удалили
-  } catch { unsent(form, OFFLINE); } finally { clearTimeout(timer); }
+  } catch { if (stop.signal.reason === form.cancel) dropped(form); else unsent(form, OFFLINE); } finally { clearTimeout(timer); }
 }
+// Закрыли окошко, пока фото отправлялось: дальше не шлём.
+function dropped(form) {
+  delete form.cancel;
+  ready(form);
+  form.querySelectorAll('.lost').forEach(l => l.remove());
+  if (form.classList.contains('auto')) form.reset();
+  form.dispatchEvent(new Event('unsent'));
+}
+document.querySelectorAll('dialog').forEach(d => d.addEventListener('close', () => (d.querySelector('form') || d.closest('form'))?.cancel?.()));
 document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.open).showModal()));
 // Шторку закрывает кнопка или нажатие мимо неё.
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));

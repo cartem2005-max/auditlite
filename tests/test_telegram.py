@@ -16,6 +16,11 @@ from helpers import audit, clock, owner_of, quick_disk, quick_passwords, shift_o
 TOKEN = "42:TEST"
 
 
+def says_no(code, text="Forbidden: bot was blocked by the user"):
+    """Отказ самого Telegram: внутри всегда его JSON."""
+    return HTTPError("u", code, text, {}, BytesIO(json.dumps({"ok": False, "error_code": code, "description": text}).encode()))
+
+
 @pytest.fixture
 def bot(monkeypatch):
     """Включает бота. Возвращает список того, что ушло в Telegram."""
@@ -235,7 +240,7 @@ def test_one_telegram_one_account(pair, bot, new_client):
 # --- сбои ---
 
 @pytest.mark.parametrize("error, left", [(URLError("нет сети"), 1), (HTTPError("u", 502, "", {}, BytesIO()), 1), (HTTPError("u", 429, "", {}, BytesIO()), 1),
-                                         (HTTPError("u", 403, "", {}, BytesIO()), 0)])
+                                         (HTTPError("u", 403, "", {}, BytesIO(b"<html>Forbidden</html>")), 1), (says_no(403), 0)])
 def test_failures(pair, bot, monkeypatch, error, left):
     """Telegram не отвечает: попробуем ещё. Человек остановил бота: не повторяем."""
     audit(pair[0], no=(3,), send=True)

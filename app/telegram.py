@@ -223,6 +223,15 @@ def opens(path: str = "") -> dict:
     return {"url": config.PUBLIC_URL + "/tg" + (f"?to={quote(path)}" if path else "")}
 
 
+def _refused(error: Exception) -> int:
+    """Код отказа, если отказал сам Telegram. Прокси по дороге тоже отвечает 403, но про человека он ничего не знает."""
+    try:
+        said = json.loads(error.read()) if isinstance(error, HTTPError) else None
+    except (OSError, HTTPException, ValueError):
+        return 0
+    return said.get("error_code", 0) if isinstance(said, dict) and said.get("ok") is False else 0
+
+
 def deliver() -> None:
     """Сообщения лежат в базе, поэтому сбой Telegram их не теряет, а человек в сервисе ответа Telegram не ждёт."""
     con = connect()
@@ -232,12 +241,13 @@ def deliver() -> None:
                 call("sendMessage", chat_id=note["chat_id"], text=note["text"],
                      reply_markup={"inline_keyboard": [[{"text": "Открыть", "web_app": opens(note["path"])}]]})
             except (OSError, HTTPException, ValueError) as error:
-                if isinstance(error, HTTPError) and error.code == 403:  # остановил бота: отвязываем, и сервис снова предложит подключить
+                code = _refused(error)
+                if code == 403:  # остановил бота: отвязываем, и сервис снова предложит подключить
                     unlink(con, note["chat_id"])
                     con.commit()
                     continue
                 # удалил чат. А если ответ оборвался на середине, само сообщение Telegram уже принял
-                refused = isinstance(error, HTTPError) and error.code == 400 or isinstance(error, (IncompleteRead, ValueError))
+                refused = code == 400 or isinstance(error, (IncompleteRead, ValueError))
                 log.warning("Сообщение не ушло в Telegram: %s %s", type(error).__name__, getattr(error, "code", ""))
                 if not refused:
                     later = (datetime.fromisoformat(utcnow()) + timedelta(minutes=1)).isoformat(timespec="seconds")

@@ -888,7 +888,7 @@ def accept_task(con: Db, company: Company, task_id: int, photo: Annotated[int, F
     task = own(con, "task_list", task_id, company["id"])
     try:
         if photo and task["status"] == task_rules.REVIEW and photo != task_photos(con, task)["after"][-1]["id"]:
-            raise task_rules.TaskError("Пекарня прислала другое фото, посмотрите его")
+            raise task_rules.TaskError("Пекарня прислала ещё одно фото, посмотрите его")
         service.accept_task(con, task)
         telegram.accepted(con, task)
     except task_rules.TaskError as error:
@@ -953,15 +953,12 @@ def staff_fixed(con: Db, me: Staff, task_id: int, photo: Annotated[UploadFile | 
     task = my_task(con, me, task_id)
     if task["status"] == task_rules.CLOSED:
         return go(f"/my/audits/{task['audit_id']}", "Проверяющий уже принял это исправление")
+    if len(task_photos(con, task)["after"]) - task["photos_before_return"] >= config.FIXES_PER_TASK:
+        return go(f"/my/audits/{task['audit_id']}", "Фото уже у проверяющего, больше не нужно")
     try:
         saved = photos.save(con, me["id"], read_upload(photo), task_id=task_id)
         task = my_task(con, me, task_id)  # пока фото сжималось, проверяющий мог ответить
-        if task["status"] == task_rules.REVIEW:  # сняли не то и прислали заново: прежнее фото больше не нужно
-            wrong = con.execute("SELECT * FROM photos WHERE task_id=? AND id<? ORDER BY id DESC LIMIT 1", (task_id, saved)).fetchone()
-            con.execute("DELETE FROM photos WHERE id=?", (wrong["id"],))
-            con.commit()
-            (config.DATA_DIR / "photos" / wrong["filename"]).unlink(missing_ok=True)
-        else:
+        if task["status"] != task_rules.REVIEW:  # со второго телефона прислали ещё одно: проверяющий увидит оба
             try:
                 service.submit_task(con, task)
                 telegram.photo(con, task)

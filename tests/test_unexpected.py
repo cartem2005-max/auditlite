@@ -175,7 +175,7 @@ def test_bad_photo_does_not_eat_the_comment(new_client):
     assert tuple(one("SELECT answer, comment FROM audit_items WHERE pos=1")) == ("no", "крошки")
 
 
-def test_bakery_replaces_a_wrong_photo(new_client, picture):
+def test_bakery_sends_one_more_photo(new_client, picture):
     client, shift = new_client(), new_client()
     begin(client)
     answer_all(client, q1={"answer": "no"})
@@ -185,11 +185,10 @@ def test_bakery_replaces_a_wrong_photo(new_client, picture):
     shift.post("/my/tasks/1", files=picture)
     seen = one("SELECT id FROM photos")[0]
     shift.post("/my/tasks/1", files=picture)
-    assert one("SELECT COUNT(*) FROM photos")[0] == 1 and one("SELECT id FROM photos")[0] != 0
-    write("UPDATE photos SET id=id+50")  # новое фото получило другой номер
-    assert "другое фото" in client.post("/app/tasks/1/accept", data={"photo": seen}).text
+    assert one("SELECT COUNT(*) FROM photos")[0] == 2
+    assert "ещё одно фото" in client.post("/app/tasks/1/accept", data={"photo": seen}).text
     assert one("SELECT status FROM tasks")[0] == "review"
-    client.post("/app/tasks/1/accept", data={"photo": one("SELECT id FROM photos")[0]})
+    client.post("/app/tasks/1/accept", data={"photo": one("SELECT MAX(id) FROM photos")[0]})
     assert one("SELECT status FROM tasks")[0] == "closed"
     assert "Уже принято" in client.post("/app/tasks/1/accept").text
     assert "уже принял" in shift.post("/my/tasks/1", files=picture).text

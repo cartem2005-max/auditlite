@@ -8,7 +8,7 @@ from app import config, telegram
 from helpers import audit, clock, quick_disk, quick_passwords  # noqa: F401
 from stories import no_background, invariants, login, network, tasks  # noqa: F401
 from test_flow import rows, write
-from test_telegram import bot, connect, opened, pair, post  # noqa: F401
+from test_telegram import bot, connect, opened, pair, post, says_no  # noqa: F401
 
 
 def inbox(sent, chat):
@@ -198,7 +198,7 @@ def test_bakery_blocked_the_bot(pair, bot, monkeypatch, picture, new_client):
 
     def blocked(method, **data):
         if data["chat_id"] == 2:
-            raise HTTPError("u", 403, "blocked", {}, None)
+            raise says_no(403)
         working(method, **data)
 
     monkeypatch.setattr(telegram, "call", blocked)

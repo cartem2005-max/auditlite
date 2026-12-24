@@ -156,9 +156,9 @@ def test_refused_photo_leaves_no_file(new_client, picture):
     client.post("/app/audits/1/finish")
     client.post("/app/audits/1/send")
     enter(shift, "lesnaya", "smena-hleb-3")
-    for _ in range(4):
+    for _ in range(config.FIXES_PER_TASK + 2):
         shift.post("/my/tasks/1", files=picture)
-    assert len(list((config.DATA_DIR / "photos").iterdir())) == one("SELECT COUNT(*) FROM photos")[0] == 1
+    assert len(list((config.DATA_DIR / "photos").iterdir())) == one("SELECT COUNT(*) FROM photos")[0] == config.FIXES_PER_TASK
 
 
 def test_bakeries_have_a_ceiling(new_client, monkeypatch):

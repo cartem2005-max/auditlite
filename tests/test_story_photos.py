@@ -22,14 +22,15 @@ def pair(new_client, picture):
     return owner, login(new_client, "lesnaya")
 
 
-def test_every_round_keeps_one_photo(pair, picture):
+def test_every_round_keeps_all_photos(pair, picture):
     owner, shift = pair
     for n in range(1, 4):
-        for _ in range(3):  # три раза переснял
+        for _ in range(3):  # прислали с трёх телефонов
             shift.post("/my/tasks/1", files=picture)
-        assert len(names("task_id=1")) == n
+        assert len(names("task_id=1")) == 3 * n
+        assert owner.get("/app/tasks/1").text.count("Ещё фото</span>") == 2  # видно только этот раз
         owner.post("/app/tasks/1/reopen", data={"comment": "ещё"})
-    assert files() == names() and len(files()) == 3
+    assert files() == names() and len(files()) == 9
     invariants()
 
 
@@ -58,14 +59,14 @@ def test_report_shows_only_the_accepted_photo(pair, picture):
     invariants()
 
 
-def test_accept_of_replaced_photo_is_refused_until_seen(pair, picture):
+def test_accept_waits_until_the_new_photo_is_seen(pair, picture):
     owner, shift = pair
     shift.post("/my/tasks/1", files=picture)
     seen = one("SELECT id FROM photos WHERE task_id=1")[0]
     shift.post("/my/tasks/1", files=picture)
     page = owner.post("/app/tasks/1/accept", data={"photo": seen})
-    assert "другое фото" in page.text and tasks()[0]["status"] == "review"
-    owner.post("/app/tasks/1/accept", data={"photo": one("SELECT id FROM photos WHERE task_id=1")[0]})
+    assert "ещё одно фото" in page.text and tasks()[0]["status"] == "review"
+    owner.post("/app/tasks/1/accept", data={"photo": one("SELECT id FROM photos WHERE task_id=1 ORDER BY id DESC")[0]})
     assert tasks()[0]["status"] == "closed"
 
 

@@ -1,6 +1,7 @@
 """Сторож бота внутри сервиса: людям отвечает n8n, и если он упал, об этом должен написать кто-то другой."""
 import http.client
 import time
+from io import BytesIO
 from urllib.error import HTTPError, URLError
 
 import pytest
@@ -8,7 +9,7 @@ import pytest
 from app import config, telegram
 from helpers import audit, clock, owner_of, quick_disk, quick_passwords, shift_of  # noqa: F401
 from test_flow import one, write
-from test_telegram import bot, connect, pair  # noqa: F401
+from test_telegram import bot, connect, pair, says_no  # noqa: F401
 
 GOOD = {"url": "https://n8n.test/webhook/x", "pending_update_count": 0}
 
@@ -115,7 +116,7 @@ def test_only_a_refusal_of_the_person_drops_the_message(pair, bot, monkeypatch, 
     audit(pair[0], no=(3,), send=True)
 
     def refused(method, **data):
-        raise HTTPError("x", code, "no", {}, None)
+        raise says_no(code, "no")
 
     monkeypatch.setattr(telegram, "call", refused)
     telegram.deliver()
@@ -123,12 +124,27 @@ def test_only_a_refusal_of_the_person_drops_the_message(pair, bot, monkeypatch, 
     assert one("SELECT COUNT(*) FROM telegrams WHERE chat_id=2")[0] == 1
 
 
+@pytest.mark.parametrize("code", [400, 403])
+@pytest.mark.parametrize("body", [None, b"<html>Forbidden</html>", b"", b"[]", b"403", b'{"error":"denied"}', b'{"ok":true}'])
+def test_proxy_on_the_way_does_not_unlink_the_bakery(pair, bot, monkeypatch, code, body):
+    """403 ответил не Telegram, а прокси по дороге: пекарня остаётся с ботом, сообщение уйдёт через минуту."""
+    audit(pair[0], no=(3,), send=True)
+
+    def stopped_on_the_way(method, **data):
+        raise HTTPError("x", code, "Forbidden", {}, None if body is None else BytesIO(body))
+
+    monkeypatch.setattr(telegram, "call", stopped_on_the_way)
+    telegram.deliver()
+    assert one("SELECT COUNT(*) FROM telegrams WHERE chat_id=2")[0] == 1
+    assert one("SELECT sent_at FROM notices WHERE key='sent-1'")[0] is None
+
+
 def test_bot_stopped_by_the_person_is_unlinked(pair, bot, monkeypatch):
     """Раньше сообщение считалось отправленным, а пекарня ничего не получала и об этом никто не знал."""
     audit(pair[0], no=(3,), send=True)
 
     def stopped(method, **data):
-        raise HTTPError("x", 403, "bot was blocked by the user", {}, None)
+        raise says_no(403)
 
     monkeypatch.setattr(telegram, "call", stopped)
     assert "https://t.me/" not in pair[1].get("/my").text

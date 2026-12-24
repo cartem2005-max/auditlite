@@ -7,7 +7,8 @@
 {% if task.status == "review" and task.details %}<p style="margin-top:10px">{{ task.details }}</p>{% endif %}
 {% if task.status == "review" %}
 <div class="ab">{% if before %}<div class="shot"><img class="ph" src="{{ url('/photo/' + before[0].filename) }}" alt="Фото до"><span>Было</span></div>{% endif %}
-<div class="shot"><img class="ph" src="{{ url('/photo/' + after[-1].filename) }}" alt="Фото после"><span>Стало</span></div></div>
+<div class="shot"><img class="ph" src="{{ url('/photo/' + after[-1].filename) }}" alt="Фото после"><span>Стало</span></div>
+{% for p in after[task.photos_before_return:-1]|reverse %}<div class="shot"><img class="ph" src="{{ url('/photo/' + p.filename) }}" alt="Ещё фото после"><span>Ещё фото</span></div>{% endfor %}</div>
 <p class="mut" style="margin-top:12px">Прислали: {{ point.name }}</p>
 <div class="grow"></div>
 <div class="pair" style="margin-top:22px"><button class="btn no" type="button" data-open="back">{{ ui.icon("left") }}Вернуть</button>

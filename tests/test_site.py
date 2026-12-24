@@ -1,7 +1,8 @@
 """Лендинг: ведёт куда надо и не обещает того, чего нет в сервисе."""
 import re
+from datetime import datetime
 
-from app import catalog, config, market
+from app import catalog, config, market, service
 
 from .test_flow import register
 from .test_market import GOOD, site  # noqa: F401
@@ -43,6 +44,15 @@ def test_quiz_is_the_real_checklist(new_client):
     assert f'data-base="{len(catalog.BASE)}"' in page
     shown = set(re.findall(r'data-of="(\w+)"', page))
     assert shown == {feature.key for feature, _ in market.FEATURES}
+
+
+def test_quiz_always_ends_with_a_finding(new_client):
+    """Просрочка в пробе настоящая: срок на пачке уже вышел, и его же показывает сервис."""
+    page = new_client().get("/").text
+    printed, read = re.search(r"ГОДЕН ДО (\d\d\.\d\d\.\d\d)</text></svg><i", page), re.search(r"Сервис прочитал срок</p><strong>([\d.]+)<", page)
+    assert printed and read and printed[1] == read[1]
+    assert (service.local_now("Europe/Moscow").date() - datetime.strptime(read[1], "%d.%m.%y").date()).days == 3 and "Просрочены на 3 дня" in page
+    assert [due for item, due in market.QUIZ if item.kind == "expiry"] == ["сегодня до 20:00"]
 
 
 def test_pictures_exist(new_client):

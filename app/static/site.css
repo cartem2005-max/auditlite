@@ -38,7 +38,7 @@ html:not(.js) .pin{display:grid;gap:56px;padding:64px 0}html:not(.js) :is(.rail,
 .steps{margin-top:26px}.steps button{position:relative;display:block;width:100%;padding:14px 0 14px 24px;border:0;background:none;text-align:left;color:#85858e;transition:color .3s}
 .steps button::before,.steps button::after{content:"";position:absolute;left:0;top:16px;bottom:16px;width:4px;border-radius:4px;background:var(--line)}.steps button::after{background:var(--ink);transform:scaleY(var(--k,0));transform-origin:0 0}
 .steps b{display:block;font-size:26px;line-height:1.2;font-weight:600;letter-spacing:-.03em}.steps span{display:block;margin-top:3px;text-wrap:balance}.steps .on{color:var(--ink)}.steps .on span{color:var(--mut)}
-.tell{display:none}.side{position:relative}.late{color:var(--acct);font-weight:600}
+.tell{display:none}.side{position:relative}.late:not(.part){color:var(--acct);font-weight:600}
 /* справа: прочитанный срок */
 .read p:first-child{color:var(--mut)}.read strong{display:flex;font-size:clamp(56px,6.2vw,96px);line-height:1.1;font-weight:500;letter-spacing:-.06em}.read i{font-style:normal;opacity:.12}.read .late{font-size:clamp(17px,1.9vw,26px);letter-spacing:-.02em;opacity:0;transform:translateY(12px)}
 .shot1 .read i{opacity:1;animation:roll .7s var(--spring) calc(.25s + var(--i)*.05s) both}@keyframes roll{from{opacity:0;transform:translateY(.5em)}}.shot1 .read .late{opacity:1;transform:none;transition:opacity .4s .8s,transform .7s var(--spring) .8s}
@@ -132,8 +132,12 @@ h4{font-size:32px;line-height:1.08}.scr small{display:block;font-size:19px;line-
 .card h3{min-height:134px;padding:16px 20px 18px;font-size:26px;line-height:1.14;letter-spacing:-.03em}
 .veil{position:absolute;inset:0;display:grid;place-items:center;font-size:84px;font-style:normal;font-weight:600;letter-spacing:-.05em;opacity:0;pointer-events:none}.veil.y{background:#0b0b0c;color:#fff}.veil.n{background:#dcdce1;color:#0b0b0c}
 .pair{position:absolute;inset:auto 16px 24px;display:grid;grid-template-columns:1fr 1fr;gap:10px}.pair button,.again{min-height:74px;border:0;border-radius:24px;background:#fff;font-size:24px;font-weight:600;transition:transform .3s var(--ease)}.pair button:active{transform:scale(.94)}.pair [data-say=yes],.again{background:#0b0b0c;color:#fff}
-.again{position:absolute;inset:auto 16px 24px;display:none}.over .again{display:block}.over .pair,.over .head{visibility:hidden}
+.again{position:absolute;inset:auto 16px 24px;display:none}.won [data-again],.got:not(.won) [data-take],.caught [data-task]{display:block}.got:not(.won) [data-take]{animation:pop .45s var(--ease)}.over .pair,.over .head,.caught .pair{visibility:hidden}.caught [data-task]{animation:pop .45s var(--ease) .75s backwards}
+.pic.carton .till{height:100%;font-size:19.5px}.pic .beam{left:0;top:0;width:100%}.scan .beam{animation:beam .85s ease-in-out}.scan.cur{cursor:default}
+.dated{position:absolute;inset:auto 0 0;padding:14px 20px 18px;background:#fff;animation:dated .5s var(--ease)}.dated[hidden]{display:none}@keyframes dated{from{transform:translateY(100%)}}.dated p{color:var(--mut);line-height:1.2}.dated strong{display:block;font-size:58px;line-height:1.05;font-weight:500;letter-spacing:-.06em}.dated .late{color:var(--acct)}
 .done{z-index:1;padding:24px 20px;margin-top:-50px}.done[hidden]{display:none}.done:not([hidden]){animation:pop .5s var(--ease)}.done h3{margin:16px 0 8px;font-size:27px;line-height:1.12;letter-spacing:-.03em;text-align:center}.done li{padding:12px 0;border-top:1px solid var(--line);font-weight:500;line-height:1.2}.done li small{margin-top:2px;font-weight:400}
+.done .ab{margin:14px 0 0}.done .ab[hidden],.got .done ul{display:none}.done .ab:not([hidden]){animation:pop .5s var(--ease)}.done .ab .photo{height:178px}.done .far :is(img,.till){left:-46%;top:0;width:200%;max-width:none;height:auto}.done .far .till{font-size:19.5px}.done .far .beam{display:none}.got .ring{width:150px}.got .ring b{font-size:54px}
+.two{display:grid}.two>span{grid-area:1/1;transition:opacity .35s,visibility 0s .35s}.two>span+span,.won .two>span:first-child{opacity:0;visibility:hidden}.won .two>span+span{opacity:1;visibility:visible;transition-delay:.2s,0s}
 .ring{position:relative;display:grid;place-items:center;flex:none;width:170px;margin:0 auto}.ring svg{width:100%;transform:rotate(-90deg)}.ring circle{fill:none;stroke:#ececef;stroke-width:9}.ring .arc{stroke:#0b0b0c;stroke-linecap:round;stroke-dasharray:var(--v,100) 100;transition:stroke-dasharray 1s var(--ease)}.ring b{position:absolute;font-size:60px;font-weight:500;letter-spacing:-.06em}
 
 /* свой чек-лист */
@@ -151,7 +155,7 @@ input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:10
 
 .faq{padding:48px var(--pad)}dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:24px 40px}dt{font-size:19px;line-height:1.3;font-weight:600;letter-spacing:-.02em}dd{margin-top:4px;color:var(--mut)}
 footer{padding:8px var(--pad) 36px;color:var(--mut);font-size:16px}footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between}
-@media(min-width:1000px){.main .fix,.quiz .head .pts,.done ul{display:none}.done{justify-content:center}.done .ring{width:230px}.done .ring b{font-size:84px}}
+@media(min-width:1000px){.main .fix,.quiz .head .pts,.done ul{display:none}.done{justify-content:center}.quiz:not(.got) .ring{width:230px}.quiz:not(.got) .ring b{font-size:84px}}
 /* узкий экран: текст сверху, телефон под ним */
 @media(max-width:999px){
 h2{font-size:30px}.say{margin-top:6px;font-size:17px;line-height:1.35}.hero{padding-bottom:28px}.lead{gap:20px}

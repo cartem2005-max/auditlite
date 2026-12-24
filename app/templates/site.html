@@ -1,6 +1,7 @@
 {% import "parts.html" as ui with context %}
 {% macro pic(name, w=600, h=511) %}<img src="{{ url('/static/pics/site/' ~ name ~ '.webp') }}" width="{{ w }}" height="{{ h }}" alt="" draggable="false">{% endmacro %}
 {% macro pack() %}{{ pic('pack', 640, 1067) }}<svg class="till" viewBox="0 0 640 1067" aria-hidden="true"><text transform="matrix(1 .0632 0 1 62 337)" textLength="293" lengthAdjust="spacingAndGlyphs">ГОДЕН ДО {{ year(-3) }}</text></svg>{% endmacro %}
+{% macro stale() %}<svg class="till" viewBox="0 0 600 732" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><text transform="matrix(1 .0576 0 1 209 259)" textLength="179" lengthAdjust="spacingAndGlyphs">ГОДЕН ДО {{ year(-3) }}</text></svg><i class="beam"></i>{% endmacro %}
 {% macro tick() %}<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{% endmacro %}
 {% macro fix() %}<div class="scr fix" data-n="2"><h4>Списать просроченное</h4><p class="due">Сегодня до 20:00</p>
 <button type="button" class="photo" data-fix aria-label="Убрать сливки с полки">{{ pic('fridge', 736, 1600) }}<span class="toss">{{ pack() }}</span><i class="flash"></i><b class="was">Было</b><b class="now">Стало</b></button>
@@ -48,8 +49,8 @@
 </section>
 
 <section class="part try" data-f="4"><div class="text">
-<h2>Попробуйте сами</h2>
-<p class="say">Пять пунктов из настоящей проверки. Если всё в порядке, смахните вправо, если&nbsp;нет, влево.</p></div>
+<h2 class="two"><span>Попробуйте сами</span><span>Пекарня под контролем</span></h2>
+<p class="say two"><span>Пять пунктов из настоящей проверки. Если всё в порядке, смахните вправо, если&nbsp;нет, влево. Одно нарушение здесь точно есть.</span><span>Просрочку нашли, убрали и показали вам на фото. Вы никуда не ехали и никому не звонили.</span></p></div>
 <div class="side"><p class="score" aria-live="polite"><b class="pts">100</b><span>баллов из 100</span></p><ul class="fall" aria-hidden="true"></ul></div>
 </section>
 
@@ -103,11 +104,12 @@
 <ul class="list"><li><span><b>Лесная</b><small>в работе одна задача</small></span><strong>90</strong></li><li><span><b>Речная</b><small class="wait">ждёт подтверждения</small><small class="came">всё исправили</small></span><strong><span class="wait">75</span><span class="came">100</span></strong></li><li><span><b>Мира</b><small>всё в порядке</small></span><strong>100</strong></li></ul></div>
 
 <div class="scr quiz" data-n="4" data-time="12:05"><p class="head"><span><b id="step">1</b> из {{ quiz|length }}</span><b class="pts">100</b></p><div class="stack">{% for item, due in quiz %}{% set img = picture(item.question, item.kind) %}
-<article class="card" data-cost="{{ item.points }}" data-fix="{{ item.task }}" data-due="{{ due }}"><div class="pic {{ img }}">{{ pic(img, 600, 732 if img == 'carton' else 511) }}</div>
-<h3>{{ item.question }}</h3><i class="veil y">Да</i><i class="veil n">Нет</i></article>{% endfor %}
-<div class="done" hidden><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" pathLength="100"/></svg><b class="pts">100</b></div><h3></h3><ul></ul></div></div>
+<article class="card" data-cost="{{ item.points }}" data-fix="{{ item.task }}" data-due="{{ due }}"><div class="pic {{ img }}">{{ pic(img, 600, 732 if img == 'carton' else 511) }}{{ stale() if img == 'carton' }}</div>
+<h3>{{ item.question }}</h3>{% if img == 'carton' %}<div class="dated" aria-live="polite" hidden><p>Сервис прочитал срок</p><strong>{{ year(-3) }}</strong><p class="late">Просрочены на 3 дня</p></div>{% endif %}<i class="veil y">Да</i><i class="veil n">Нет</i></article>{% endfor %}
+<div class="done" hidden><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" pathLength="100"/></svg><b class="pts">100</b></div><h3 aria-live="polite"></h3>
+<div class="ab" hidden><span class="photo far">{{ pic('carton', 600, 732) }}{{ stale() }}<b>Было</b></span><span class="photo">{{ pic('fridge', 736, 1600) }}<b>Стало</b></span></div><ul></ul></div></div>
 <div class="pair"><button type="button" data-say="no">Нет</button><button type="button" data-say="yes">Да</button></div>
-<button type="button" class="again">Ещё раз</button></div>
+<button type="button" class="again" data-task>Создать задачу</button><button type="button" class="again" data-take>Принять</button><button type="button" class="again" data-again>Ещё раз</button></div>
 
 <div class="scr tiles" data-n="5" data-time="12:20"><h4>Ваш чек-лист</h4><p class="count"><b id="count" data-base="{{ base }}">{{ base }}</b><span>пунктов</span></p>
 <div class="grid">{% for f, img in features %}<button type="button" aria-pressed="false" data-has="{{ f.key }}">{{ pic(img) }}<span>{{ f.name }}</span><i>{{ tick() }}</i></button>{% endfor %}</div></div>

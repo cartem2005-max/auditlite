@@ -223,11 +223,12 @@ let frame = 0;  // 0 витрина, 1–3 как это работает, 4 п�
 // --- Проба. Те же пункты, баллы и сроки, что в сервисе.
 {
   const game = $('.quiz'), stack = $('.stack'), cards = $$('.card', stack), done = $('.done'), step = $('#step'), fall = $('.fall'), arc = $('.arc'), left = $('.try');
-  let at = 0, bad = [], drag = null;
-  const points = () => 100 - bad.reduce((sum, c) => sum + +c.dataset.cost, 0), tally = () => $$('.pts').forEach(el => count(el, points()));
+  const stale = cards.find(c => $('.dated', c)), pair = $('.ab', done);
+  let at = 0, bad = [], drag = null, caught = 0, won = 0, timer;  // caught: 1 сервис нашёл просрочку, которую человек пропустил, 2 задача по ней создана
+  const points = () => 100 - bad.reduce((sum, c) => sum + (won && c === stale ? 0 : +c.dataset.cost), 0), tally = () => $$('.pts').forEach(el => count(el, points()));
   const job = c => {
     const li = document.createElement('li'), due = document.createElement('small');
-    li.textContent = c.dataset.fix; due.textContent = c.dataset.due; li.append(due);
+    li.dataset.of = li.textContent = c.dataset.fix; due.textContent = c.dataset.due; li.append(due);
     return li;
   };
   const place = () => {
@@ -243,13 +244,43 @@ let frame = 0;  // 0 витрина, 1–3 как это работает, 4 п�
     game.classList.toggle('over', over);
     done.hidden = !over;
     if (!over) return;
-    $('h3', done).textContent = bad.length ? bad.length > 1 ? 'Пекарня получит задачи' : 'Пекарня получит задачу' : 'Всё в порядке, задач нет';
+    $('h3', done).textContent = caught && bad.length === 1 ? 'Просрочку нашёл сервис' : bad.length > 1 ? 'Пекарня получит задачи' : 'Пекарня получит задачу';
+    clearTimeout(timer);
+    timer = setTimeout(photo, 1900);
     arc.style.setProperty('--v', points());
     $('ul', done).replaceChildren(...bad.map(job));
   };
+  // Ради чего всё это: пекарня исправила и показала, а проверяющий никуда не ехал
+  const mark = text => $$('li', fall).filter(li => li.dataset.of === stale.dataset.fix).forEach(li => { $('small', li).textContent = text; });
+  const photo = () => {
+    $('h3', done).textContent = 'Речная прислала фото';
+    pair.hidden = false; game.classList.add('got');
+    mark('прислали фото');
+    if (frame === 4) ping('Речная прислала фото');
+  };
+  const take = () => {
+    won = 1;
+    game.classList.add('won'); left.classList.add('won');
+    $('h3', done).textContent = 'Исправлено и принято';
+    tally(); arc.style.setProperty('--v', points());
+    mark('исправлено');
+    navigator.vibrate?.(8);
+  };
+  const look = (card, read) => {
+    caught = 1;
+    game.classList.add('caught'); card.classList.add('scan');
+    setTimeout(() => { if (caught === 1) { read.hidden = false; navigator.vibrate?.(8); } }, calm ? 0 : 750);
+  };
+  const hide = (card, read) => {
+    if (caught) caught = 2;
+    game.classList.remove('caught'); card.classList.remove('scan');
+    setTimeout(() => { read.hidden = true; }, 420);
+  };
   const say = no => {
-    const card = cards[at];
+    const card = cards[at], read = card && $('.dated', card);
     if (!card) return;
+    if (read && !no) { place(); return look(card, read); }  // «Да» на просрочке: в сервисе срок считает не человек
+    if (read) hide(card, read);
     document.dispatchEvent(new CustomEvent('step', { detail: 'try' }));
     card.classList.remove('drag', 'cur');
     card.classList.add('fly');
@@ -267,11 +298,13 @@ let frame = 0;  // 0 витрина, 1–3 как это работает, 4 п�
     place();
   };
   $$('[data-say]').forEach(b => b.addEventListener('click', () => say(b.dataset.say === 'no')));
-  $('.again').addEventListener('click', () => { at = 0; bad = []; fall.replaceChildren(); arc.style.setProperty('--v', 100); tally(); place(); });
+  $('[data-task]').addEventListener('click', () => say(true));
+  $('[data-take]').addEventListener('click', take);
+  $('[data-again]').addEventListener('click', () => { clearTimeout(timer); at = caught = won = 0; bad = []; pair.hidden = true; game.classList.remove('got', 'won'); left.classList.remove('won'); fall.replaceChildren(); arc.style.setProperty('--v', 100); tally(); place(); });
   cards.forEach(card => {
     const width = () => card.getBoundingClientRect().width;
     card.addEventListener('pointerdown', e => {
-      if (e.button || !e.isPrimary || card !== cards[at]) return;
+      if (e.button || !e.isPrimary || card !== cards[at] || caught === 1) return;
       drag = { x: e.clientX, t: e.timeStamp, dx: 0, w: width(), k: width() / card.offsetWidth };
       card.setPointerCapture(e.pointerId);
       card.classList.add('drag');

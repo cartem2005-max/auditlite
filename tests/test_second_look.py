@@ -74,7 +74,7 @@ def test_dates_on_the_landing_follow_the_calendar(new_client, monkeypatch, today
     for text, shown in re.findall(r'data-text="[^"]*на (\d) д[^"]*"[^>]*><b>([\d.]+)</b>', page):
         assert shown == f"{today - timedelta(days=int(text)):%d.%m}"
     three = f"{today - timedelta(days=3):%d.%m.%y}"
-    assert f"<strong>{three}</strong>" in page and page.count(f"ГОДЕН ДО {three}") == 5
+    assert f"<strong>{three}</strong>" in page and page.count(f"ГОДЕН ДО {three}") == 7  # пять на экранах телефона, ещё две в пробе: карточка и фото «Было»
     assert set(re.findall(r">(\d\d\.\d\d)<", page)) == {f"{today + timedelta(days=n):%d.%m}" for n in (-4, -3, -2, -1, 0, 1, 2, 3, 21)}
 
 

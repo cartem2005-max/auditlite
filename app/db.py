@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 
 from . import config
+from .catalog import RENAMED
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS companies(
@@ -138,6 +139,8 @@ def init() -> None:
         for table, column, kind in ADDED:
             if column not in {row["name"] for row in con.execute(f"PRAGMA table_info({table})")}:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+        con.executemany("UPDATE template_items SET question=? WHERE question=?", [(new, old) for old, new in RENAMED.items()])
+        con.commit()
     finally:
         con.close()
 

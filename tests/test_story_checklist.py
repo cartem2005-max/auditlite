@@ -44,7 +44,7 @@ def test_started_check_keeps_the_old_list_the_next_one_gets_the_new(new_client):
     fill(second, no=(asked(second).index("Вывеска горит") + 1,))
     for n in (first, second):
         owner.post(f"/app/audits/{n}/finish")
-    assert [t["title"] for t in tasks()] == ["Вывеска горит"]
+    assert [t["title"] for t in tasks()] == ["Не выполнено: вывеска горит"]
     invariants()
 
 
@@ -94,7 +94,7 @@ def test_edited_question_changes_the_task_title_from_now_on(new_client):
     owner.post(f"{LIST}/items/{item_id(question)}", data={"question": "Состав висит на стене", "section": "Зал", "points": 10})
     owner.post(LIST + "/save")
     audit(owner, no=(ready().index("Состав висит на стене") + 1,))
-    assert sorted(t["title"] for t in tasks()) == sorted([old, "Состав висит на стене"])
+    assert sorted(t["title"] for t in tasks()) == sorted([old, "Не выполнено: состав висит на стене"])
     assert question in asked(1) and question not in asked(2)
 
 

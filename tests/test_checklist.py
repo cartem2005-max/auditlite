@@ -83,7 +83,7 @@ def test_story_becomes_a_draft_and_checks_do_not_change(owner, ai):
     assert set(draft) - set(questions("ready")) == {"Кофемашину помыли по инструкции", "Столики протирают после каждого гостя", "Посуда и приборы чистые и сухие"}
     assert not any("масло" in q.lower() for q in draft)  # фритюр ИИ выдумал, код его не пустил
     assert "«Во дворе живёт кот»" in page.text and "подвал" not in page.text
-    assert "Вчерашних салатов и горячего в продаже нет" in draft  # сомнительное сам не убирает
+    assert "Салаты и горячее приготовлены сегодня" in draft  # сомнительное сам не убирает
     assert len(questions("ready")) == 20
     owner.post("/app/audits", data={"point_id": 1, "template_id": 1})
     assert one("SELECT COUNT(*) FROM audit_items")[0] == 20  # проверка идёт по сохранённому
@@ -165,9 +165,9 @@ def test_owner_edits_adds_and_removes(owner):
     owner.post(f"{LIST}/items/{number}", data={"question": "Ценники новые", "section": "Зал", "points": "10", "need_photo": "1"})
     owner.post(LIST + "/items/new", data={"question": "Печь  выключена на ночь", "section": "Цех", "points": "25", "expiry": "1"})
     mine = one("SELECT * FROM template_items WHERE question='Печь выключена на ночь'")
-    assert (mine["critical"], mine["kind"], mine["need_photo"], mine["task_title"]) == (1, "expiry", 1, "Печь выключена на ночь")
+    assert (mine["critical"], mine["kind"], mine["need_photo"], mine["task_title"]) == (1, "expiry", 1, "Не выполнено: печь выключена на ночь")
     changed = one("SELECT * FROM template_items WHERE question='Ценники новые'")
-    assert (changed["points"], changed["critical"], changed["task_title"]) == (10, 0, "Ценники новые")
+    assert (changed["points"], changed["critical"], changed["task_title"]) == (10, 0, "Не выполнено: ценники новые")
     owner.post(f"{LIST}/items/{changed['id']}/delete")
     assert "Ценники новые" not in questions("draft") and "Убрали: 1" in owner.get(LIST).text
     owner.post(LIST + "/restore/showcase")

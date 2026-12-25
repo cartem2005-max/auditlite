@@ -4,7 +4,7 @@ import sqlite3
 
 from . import config, drafter, service
 from .bakery import CHECKLIST, CHECKLIST_NAME
-from .catalog import BASE, BY_KEY, DANGER, FEATURES, ITEMS, MINOR, SECTIONS, SERIOUS
+from .catalog import BASE, BY_KEY, DANGER, FEATURES, ITEMS, MINOR, RENAMED, SECTIONS, SERIOUS
 from .db import insert, lock, utcnow
 from .service import ServiceError
 
@@ -19,6 +19,12 @@ def find(con, company_id: int, status: str) -> sqlite3.Row | None:
 
 def rows(con, template_id: int) -> list[sqlite3.Row]:
     return con.execute("SELECT * FROM template_items WHERE template_id=? ORDER BY pos, id", (template_id,)).fetchall()
+
+
+def is_standard(con, template_id: int) -> bool:
+    """Это готовый чек-лист слово в слово: владелец нажал «Сохранить», но ничего не поменял."""
+    parts = ("section", "question", "points", "need_photo", "critical", "kind")
+    return sorted(tuple(r[p] for p in parts) for r in rows(con, template_id)) == sorted(tuple(i[p] for p in parts) for i in CHECKLIST)
 
 
 def features(template: sqlite3.Row) -> dict[str, dict]:
@@ -150,6 +156,18 @@ def _in_draft(con, company_id: int, item: sqlite3.Row) -> tuple[sqlite3.Row, sql
     return draft, same[0]
 
 
+def origin(item):
+    """Откуда пункт. Переписали его под себя, значит на санитарные правила уже не ссылаемся."""
+    base = ITEMS.get(item["key"])
+    return base if base and base.question == RENAMED.get(item["question"], item["question"]) else None
+
+
+def to_do(question: str) -> str:
+    """Свой пункт описывает, как должно быть. В задаче пишем, что этого нет."""
+    name = any(c.isupper() for c in question.split()[0][1:])  # QR-код, ЕГАИС, Wi-Fi. «В зале» это не имя
+    return "Не выполнено: " + (question if name else question[0].lower() + question[1:])
+
+
 def save_item(con, company_id: int, item: sqlite3.Row | None, question: str, section: str, points: int, need_photo: bool, expiry: bool, said: str = "") -> None:
     question = " ".join(question.split())
     if not question:
@@ -164,12 +182,13 @@ def save_item(con, company_id: int, item: sqlite3.Row | None, question: str, sec
     new = {"section": section, "question": question, "points": points, "need_photo": need_photo or expiry, "critical": points == DANGER,
            "kind": "expiry" if expiry else "plain"}
     if not old:
-        _put(con, draft["id"], new | {"key": "", "task_title": question})
+        _put(con, draft["id"], new | {"key": "", "task_title": to_do(question)})
         rest = [m for m in json.loads(draft["missing"]) if m != said]  # из этих слов владельца вопрос уже сделан
         con.execute("UPDATE templates SET missing=? WHERE id=?", (json.dumps(rest, ensure_ascii=False), draft["id"]))
     else:
         if old["question"] != question:
-            new["task_title"] = question  # задача должна говорить о том же, о чём вопрос
+            base = ITEMS.get(old["key"])  # задача должна говорить о том же, о чём вопрос. Вернули наш вопрос, вернётся и наша задача
+            new["task_title"] = base.task if base and base.question == question else to_do(question)
         con.execute(f"UPDATE template_items SET {', '.join(f'{k}=?' for k in new)} WHERE id=?",
                     (*(int(v) if isinstance(v, bool) else v for v in new.values()), old["id"]))
     _arrange(con, draft["id"])
@@ -209,7 +228,8 @@ def publish(con, company_id: int) -> None:
         con.execute("UPDATE templates SET about=?, features=?, missing=? WHERE id=?",
                     (draft["about"], draft["features"], draft["missing"], ready["id"]))
         con.execute("DELETE FROM templates WHERE id=?", (draft["id"],))
-    service.event(con, company_id, "own_checklist")
+    if not is_standard(con, (ready or draft)["id"]):
+        service.event(con, company_id, "own_checklist")
 
 
 def discard(con, company_id: int) -> None:
@@ -243,7 +263,7 @@ def overview(con, company_id: int) -> dict:
             return None
         return [now[f]["quote"] for f in needs if now[f]["quote"]]
 
-    shown = [dict(r) | {"why": why(r["key"]), "doubt": doubt(r["key"]), "base": ITEMS.get(r["key"])} for r in items]
+    shown = [dict(r) | {"why": why(r["key"]), "doubt": doubt(r["key"]), "base": origin(r)} for r in items]
     here = {r["key"] for r in items}
     return {
         "draft": draft is not None, "template": template, "items": shown, "total": len(items), "missing": json.loads(template["missing"]),

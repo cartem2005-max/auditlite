@@ -1,11 +1,12 @@
 """Заявки с сайта, воронка и страница с цифрами."""
 import json
+from datetime import timedelta
 
 import pytest
 
 from app import config, db, guard, market
 
-from .test_flow import one, register, rows, write
+from .test_flow import one, pass_audit, register, rows, today, write
 
 GOOD = {"name": "Олег", "contact": "@oleg_hleb", "size": "3–10", "agree": "1", "source": "vk"}
 
@@ -184,6 +185,59 @@ def test_numbers_show_the_whole_way(site, monkeypatch):
     assert market.numbers(con)["work"][0] == ("Подключили сеть", 0)
     page = site.get("/numbers", auth=("я", "cifry-i-hleb"))
     assert page.status_code == 200 and "@oleg_hleb" in page.text and page.headers["cache-control"] == "no-store"
+
+
+def funnel() -> tuple[list[int], int]:
+    con = db.connect()
+    try:
+        found = market.numbers(con)
+        return [count for _, count in found["work"]], found["own"]
+    finally:
+        con.close()
+
+
+def test_funnel_shows_every_step_of_a_new_network(new_client, picture, monkeypatch):
+    """В базу «первый чек-лист» писался, а на странице с цифрами его забыли: между регистрацией и проверкой была дыра."""
+    monkeypatch.setattr(config, "NUMBERS_PASSWORD", "cifry-i-hleb")
+    client = new_client()
+    client.post("/signup", data={"company": "Хлеб", "name": "Анна", "email": "a@example.com", "password": "anna-hleb-2"})
+    assert funnel() == ([1, 0, 0, 0, 0], 0)
+    client.post("/app/points", data={"name": "Лесная", "password": "smena-hleb-3", "start": "1"})
+    assert funnel() == ([1, 0, 0, 0, 0], 0)
+    client.post("/app/start/done")
+    client.post("/app/start/done")  # второе нажатие
+    assert funnel() == ([1, 1, 0, 0, 0], 0)  # готовый список сеть получила сама, своим его ещё не делала
+    base = pass_audit(client, picture, today() - timedelta(days=5))
+    client.post(base + "/finish")
+    assert funnel() == ([1, 1, 1, 0, 0], 0)
+    client.post(base + "/send")
+    assert funnel() == ([1, 1, 1, 1, 0], 0)
+    page = new_client().get("/numbers", auth=("я", "cifry-i-hleb")).text
+    places = [page.index(title) for title in market.WORK.values()]
+    assert places == sorted(places) and list(market.WORK)[:4] == ["signup", "first_template", "first_audit", "first_task"]
+
+
+def test_draft_is_not_yet_a_checklist(new_client):
+    """Черновик открыли и бросили: проверять по нему нельзя, шага воронки тоже нет."""
+    client = new_client()
+    client.post("/signup", data={"company": "Хлеб", "name": "Анна", "email": "a@example.com", "password": "anna-hleb-2"})
+    client.post("/app/points", data={"name": "Лесная", "password": "smena-hleb-3"})
+    client.post("/app/checklist/reset")
+    assert one("SELECT COUNT(*) FROM templates WHERE status='draft'")[0] == 1 and funnel() == ([1, 0, 0, 0, 0], 0)
+    client.post("/app/checklist/save")
+    assert funnel() == ([1, 1, 0, 0, 0], 0)  # сохранили готовый как есть: чек-лист есть, но не свой
+
+
+def test_own_checklist_is_the_one_people_changed(new_client):
+    client = new_client()
+    register(client)
+    client.post("/app/checklist/reset")
+    client.post("/app/checklist/save")
+    assert funnel()[1] == 0  # нажали «Сохранить», ничего не поменяв
+    client.post("/app/checklist/reset")
+    client.post(f"/app/checklist/items/{one('SELECT MAX(id) FROM template_items')[0]}/delete")
+    client.post("/app/checklist/save")
+    assert funnel() == ([1, 1, 0, 0, 0], 1)
 
 
 def test_empty_numbers_open(site, monkeypatch):

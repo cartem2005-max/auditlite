@@ -7,6 +7,7 @@
 <p class="mut">Один адрес за день считается один раз. Сеть для показа не считается</p>
 <h2>Сайт</h2>{{ funnel(site) }}
 <h2>Сервис</h2>{{ funnel(work) }}
+<p class="mut">Чек-лист переделали под себя: {{ own }}</p>
 {% if sources %}<h2>Откуда пришли</h2><ul class="rows">{% for s in sources %}<li class="row"><span><b>{{ s.source or "без метки" }}</b><small>{{ "заявок: %d" % s.leads if s.leads else "заявок нет" }}</small></span><b class="s">{{ s.people }}</b></li>{% endfor %}</ul>{% endif %}
 <h2>Заявки</h2>{% if leads %}<ul class="rows">{% for l in leads %}<li class="row"><span><b>{{ l.name }}</b><small>{{ l.contact }}, пекарен {{ l.size }}</small></span><small>{{ l.created_at|day }}</small></li>{% endfor %}</ul>{% else %}<p class="mut">Пока нет</p>{% endif %}
 {% endblock %}

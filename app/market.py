@@ -13,6 +13,8 @@ from .db import connect, insert, utcnow
 from .service import ServiceError
 
 STEPS = {"open": "Открыли страницу", "try": "Попробовали проверку", "form": "Начали заполнять заявку"}
+WORK = {"signup": "Подключили сеть", "first_template": "Получили чек-лист", "first_audit": "Закончили первую проверку",
+        "first_task": "Отправили первую задачу", "first_closed_task": "Закрыли первую задачу"}
 SIZES = ("1–2", "3–10", "11–30", "больше")
 KEEP_DAYS = 90  # потом заявка стирается
 SOURCES_PER_DAY = 40  # метку в ссылку может вписать кто угодно, база от этого расти не должна
@@ -146,9 +148,9 @@ def numbers(con: sqlite3.Connection, days: int = 30) -> dict:
                             "WHERE c.is_demo=0 AND c.created_at>=? GROUP BY e.type", (since,)).fetchall())
     leads = con.execute("SELECT * FROM leads WHERE created_at>=? ORDER BY id DESC", (since,)).fetchall()
     site = [(title, seen.get(name, 0)) for name, title in STEPS.items()] + [("Оставили заявку", len(leads))]
-    work = [(title, done.get(name, 0)) for name, title in (("signup", "Подключили сеть"), ("first_audit", "Закончили первую проверку"),
-                                                          ("first_task", "Отправили первую задачу"), ("first_closed_task", "Закрыли первую задачу"))]
+    work = [(title, done.get(name, 0)) for name, title in WORK.items()]
     sources = con.execute("SELECT source, SUM(CASE WHEN step='open' THEN people ELSE 0 END) AS people, "
                           "(SELECT COUNT(*) FROM leads l WHERE l.source=s.source AND l.created_at>=?) AS leads "
                           "FROM steps s WHERE day>=? GROUP BY source ORDER BY people DESC LIMIT 20", (since, since[:10])).fetchall()
-    return {"days": days, "site": site, "work": work, "sources": sources, "leads": leads}
+    # готовый чек-лист сеть получает сама, поэтому тех, кто сделал свой, считаем отдельно: это не шаг, проверять можно и по готовому
+    return {"days": days, "site": site, "work": work, "own": done.get("own_checklist", 0), "sources": sources, "leads": leads}

@@ -48,12 +48,49 @@ function unsent(form, text) {
     line.append(again);
   }
 }
+// Сервер хранит фото до 2000 точек, поэтому лишнее убираем ещё на телефоне: 5 МБ на слабой связи идут полторы минуты.
+const LONG_SIDE = 2000, LIGHT = 500_000, shrunk = new WeakMap();
+async function shrink(file) {
+  if (file.size <= LIGHT || !window.CSS?.supports('image-orientation', 'from-image')) return file;  // старый браузер положил бы снимок набок
+  if (shrunk.has(file)) return shrunk.get(file);
+  const image = new Image();
+  let small = file;
+  try {
+    image.src = URL.createObjectURL(file);
+    await Promise.race([image.decode(), new Promise((_, late) => setTimeout(late, 10000))]);
+    const part = Math.min(1, LONG_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
+    const sheet = Object.assign(document.createElement('canvas'), { width: Math.round(image.naturalWidth * part), height: Math.round(image.naturalHeight * part) });
+    const pen = sheet.getContext('2d');
+    pen.fillStyle = '#fff'; pen.fillRect(0, 0, sheet.width, sheet.height);
+    pen.imageSmoothingQuality = 'high';
+    pen.drawImage(image, 0, 0, sheet.width, sheet.height);
+    const ready = await new Promise(done => sheet.toBlob(done, 'image/jpeg', .88));
+    if (ready && ready.size < file.size) small = new File([ready], 'photo.jpg', { type: 'image/jpeg' });
+  } catch { /* телефон не открыл свой же снимок: шлём как есть, разберётся сервер */ } finally { URL.revokeObjectURL(image.src); }
+  shrunk.set(file, small);
+  return small;
+}
+// Ответа нет, но фото могло дойти. Дошло, если задача закрылась или на карточке пункта другой снимок.
+const shot = page => page.querySelector('main img.real')?.getAttribute('src');
+async function landed() {
+  for (const pause of [1500, 4000]) {  // сервер мог ещё сохранять
+    await new Promise(done => setTimeout(done, pause));
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 10000);
+    try {
+      const now = await fetch(location.href, { signal: stop.signal, cache: 'no-store' });
+      if (now.redirected) return /\/(login|enter)\b/.test(now.url) ? null : now.url;
+      if (now.ok && shot(new DOMParser().parseFromString(await now.text(), 'text/html')) !== shot(document)) return now.url;
+    } catch { /* связи всё ещё нет */ } finally { clearTimeout(timer); }
+  }
+  return null;
+}
 // Форма с фото. Отправляем сами: если связь оборвётся, браузер показал бы свою страницу ошибки и снимок пропал бы.
 async function carry(form, button, turn = 1) {
-  const data = new FormData(form), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 270000);
+  const data = new FormData(form), photo = data.get('photo'), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 270000);
   if (button?.name) data.set(button.name, button.value);
-  form.cancel = () => stop.abort(form.cancel);
+  const cancel = form.cancel = () => stop.abort(cancel);
   try {
+    if (photo?.size) data.set('photo', await shrink(photo));
     const answer = await fetch(form.action, { method: 'POST', body: data, headers: { 'X-Script': '1' }, signal: stop.signal });
     const to = answer.headers.get('X-To');
     if (to) return location.assign(to);
@@ -66,7 +103,16 @@ async function carry(form, button, turn = 1) {
     const page = new DOMParser().parseFromString(await answer.text(), 'text/html');
     if (answer.status === 413 || answer.status >= 500) return unsent(form, page.querySelector('main p')?.textContent || OFFLINE);
     document.querySelector('main').replaceWith(page.querySelector('main'));  // пункт или задачу уже удалили
-  } catch { if (stop.signal.reason === form.cancel) dropped(form); else unsent(form, OFFLINE); } finally { clearTimeout(timer); }
+  } catch {
+    if (stop.signal.reason === cancel) return dropped(form);
+    if (!photo?.size) return unsent(form, OFFLINE);
+    say(form, 'Связь оборвалась. Проверяем, дошло ли фото');
+    let closed = false;
+    form.cancel = () => { closed = true; dropped(form); };
+    const next = await landed();
+    if (closed) return;
+    if (next) location.assign(next); else unsent(form, OFFLINE);
+  } finally { clearTimeout(timer); }
 }
 // Закрыли окошко, пока фото отправлялось: дальше не шлём.
 function dropped(form) {

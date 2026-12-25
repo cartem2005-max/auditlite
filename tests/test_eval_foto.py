@@ -45,6 +45,25 @@ def test_published_numbers_come_from_published_answers(column, claude, paddle):
         assert not found["missing"] and tuple(found["count"][kind] for kind in foto.KINDS) == expected
 
 
+@pytest.mark.parametrize("name, expected", [
+    ("claude", (12, 5, 4, 0, 0, 0)), ("claude-opus-5-6", (11, 5, 5, 0, 0, 0)), ("gemini-4-neon", (11, 4, 4, 1, 0, 1)),
+    ("gpt-6.3-astra", (10, 5, 6, 0, 0, 0)), ("gpt-6.2-sol", (9, 5, 7, 0, 0, 0)),
+    ("paddleocr-ru", (4, 2, 6, 6, 0, 3)), ("paddleocr", (3, 3, 8, 5, 0, 2))])
+def test_own_photos_give_the_published_numbers(name, expected):
+    folder = PUBLISHED.parent / "svoi-21"
+    truth = foto.answers(folder)
+    found = foto.totals(truth, foto.lines(folder / f"rezultat-{name}.jsonl"))
+    assert len(truth) == 21 and list(truth.values()).count(None) == 5
+    assert not found["missing"] and tuple(found["count"][kind] for kind in foto.KINDS) == expected
+
+
+def test_other_models_answer_in_the_same_form():
+    """Поменяют поля в сервисе, а в замере забудут, и сравнение станет нечестным."""
+    from app import reader
+    from eval import foto_drugie
+    assert set(foto_drugie.FIELDS) == set(reader.Reading.model_fields)
+
+
 def test_photos_come_out_of_the_archive(tmp_path):
     (tmp_path / "otvety.csv").write_text("foto;goden_do\na.jpg;нет\n", "utf-8-sig")
     pack = tmp_path / "nabor.zip"

@@ -5,4 +5,4 @@ __pycache__/
 .pytest_cache/
 data/
 data-*/
-eval/expdate-60/*.jpg
+eval/*/*.jpg

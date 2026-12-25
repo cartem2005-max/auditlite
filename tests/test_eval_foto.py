@@ -1,6 +1,7 @@
 """Замер сам должен считать верно, иначе его цифрам нечего верить."""
 import importlib.util
 import json
+import zipfile
 from datetime import date
 from pathlib import Path
 
@@ -27,6 +28,55 @@ def test_verdicts():
     pairs = ((day, day), (day, None), (None, None), (day, later), (later, day), (None, day))
     assert [foto.verdict(*pair) for pair in pairs] == [
         foto.RIGHT, foto.ASKED, foto.NOT_FOOLED, foto.LATE, foto.EARLY, foto.INVENTED]
+
+
+PUBLISHED = Path(__file__).parents[1] / "eval" / "expdate-60"
+
+
+@pytest.mark.parametrize("column, claude, paddle", [
+    ("goden_do", (55, 2, 3, 0, 0, 0), (53, 0, 3, 2, 0, 2)),
+    ("v_nabore", (53, 0, 5, 0, 2, 0), (57, 0, 3, 0, 0, 0))])
+def test_published_numbers_come_from_published_answers(column, claude, paddle):
+    """Цифры из отчёта должен получить любой, кто запустит сравнение, без ключа и без фото."""
+    truth = foto.answers(PUBLISHED, column)
+    assert len(truth) == 60
+    for name, expected in (("claude", claude), ("paddleocr", paddle)):
+        found = foto.totals(truth, foto.lines(PUBLISHED / f"rezultat-{name}.jsonl"))
+        assert not found["missing"] and tuple(found["count"][kind] for kind in foto.KINDS) == expected
+
+
+def test_photos_come_out_of_the_archive(tmp_path):
+    (tmp_path / "otvety.csv").write_text("foto;goden_do\na.jpg;нет\n", "utf-8-sig")
+    pack = tmp_path / "nabor.zip"
+    with zipfile.ZipFile(pack, "w") as file:
+        file.writestr("Real/evaluation/images/a.jpg", b"da")
+        file.writestr("Real/train/images/a.jpg", b"net")  # тёзка из другой части набора
+        file.writestr("Real/evaluation/images/b.jpg", b"lishnee")
+    foto.unpack(tmp_path, pack)
+    assert (tmp_path / "a.jpg").read_bytes() == b"da" and not (tmp_path / "b.jpg").exists()
+    (tmp_path / "otvety.csv").write_text("foto;goden_do\nc.jpg;нет\n", "utf-8-sig")
+    with pytest.raises(SystemExit, match="c.jpg"):
+        foto.unpack(tmp_path, pack)
+
+
+def line(text, x=0, y=0, width=200):
+    return {"text": text, "box": [[x, y], [x + width, y], [x + width, y + 20], [x, y + 20]]}
+
+
+@pytest.mark.parametrize("lines, day", [
+    ([line("BEST BEFORE 14/09/2027")], date(2027, 9, 14)),
+    ([line("EXP14SEP27")], date(2027, 9, 14)),
+    ([line("Годен до 14 сентября 2027")], date(2027, 9, 14)),
+    ([line("EXP 09/2027")], date(2027, 9, 30)),
+    ([line("MFG", 0, 0, 50), line("14/09/2025", 60), line("EXP", 0, 40, 50), line("14/09/2027", 60, 40)], date(2027, 9, 14)),
+    ([line("14/09/2025"), line("14/09/2027", 0, 200)], date(2027, 9, 14)),
+    ([line("MFG 14/09/2025")], None),
+    ([line("EXP 03-31")], None),  # без года срок не назвать
+    ([line("NET 500 G"), line("12:30:15")], None),
+    ([], None)])
+def test_rules_for_paddle(lines, day):
+    from eval import foto_paddle
+    assert foto_paddle.last_day(foto_paddle.choose(lines)["srok"]) == day
 
 
 def test_whole_way(tmp_path, capsys):

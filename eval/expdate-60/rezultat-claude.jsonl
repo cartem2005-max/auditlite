@@ -1,0 +1,60 @@
+{"foto": "test_00015.jpg", "srok": "2022-05-31", "status": "found", "tekst": "EXP 05/2022", "ms": 3156, "cent": 0.831}
+{"foto": "test_00018.jpg", "srok": "2021-05-18", "status": "found", "tekst": "MFD:18/11/2019 13:10 EXP:18/05/2021 B/N 02", "ms": 2922, "cent": 0.824}
+{"foto": "test_00021.jpg", "srok": "2021-03-18", "status": "found", "tekst": "등급판정일 : 21.03.12 F1 유통기한 : 21.03.18 A", "ms": 2875, "cent": 0.747}
+{"foto": "test_00026.jpg", "srok": "2022-04-30", "status": "found", "tekst": "조번호 용기한(년년.월월.. MS2407 22.04.30", "ms": 1750, "cent": 0.715}
+{"foto": "test_00037.jpg", "srok": "2022-02-10", "status": "found", "tekst": "223/ 10.08.2020 10.02.2022", "ms": 3375, "cent": 1.088}
+{"foto": "test_00040.jpg", "srok": "2021-05-07", "status": "found", "tekst": "2021.05.07", "ms": 2655, "cent": 0.867}
+{"foto": "test_00059.jpg", "srok": "2022-08-31", "status": "found", "tekst": "Best before: 2022.08.31", "ms": 2468, "cent": 0.747}
+{"foto": "test_00085.jpg", "srok": "2021-10-15", "status": "found", "tekst": "15.10.2021 TLE40C 09:24", "ms": 2000, "cent": 0.794}
+{"foto": "test_00086.jpg", "srok": "2023-05-22", "status": "found", "tekst": "Best before : A consommer de préférence avant : Consumare preferibilmente entro il : 22/MAY/2023 LE143 10", "ms": 2468, "cent": 1.221}
+{"foto": "test_00088.jpg", "srok": "2021-05-07", "status": "found", "tekst": "2021.01.08 제조 A / 2021.05.07 까지 A", "ms": 2889, "cent": 0.972}
+{"foto": "test_00101.jpg", "srok": null, "status": "ambiguous", "tekst": "L.WZAD2 BB 09/06/25", "ms": 3014, "cent": 0.874}
+{"foto": "test_00109.jpg", "srok": null, "status": "found", "tekst": "제조일: 2020.10.21", "ms": 2890, "cent": 0.859}
+{"foto": "test_00118.jpg", "srok": "2022-12-21", "status": "found", "tekst": "유통기한: 별도표시일까지 ... 2022.12.21까지", "ms": 1953, "cent": 0.849}
+{"foto": "test_00134.jpg", "srok": "2021-10-31", "status": "found", "tekst": "유통기한:제품 뒷면의 표시일까지 (일월년순) … 31 10 2021", "ms": 2905, "cent": 0.85}
+{"foto": "test_00168.jpg", "srok": "2021-03-10", "status": "found", "tekst": "유통기한 : 2021.03.10 까지", "ms": 2172, "cent": 0.758}
+{"foto": "test_00177.jpg", "srok": null, "status": "ambiguous", "tekst": "BEST BEFORE / FECHA DE EXPIRACION ГОДЕН ДО / DATE DE LIMITE DE CONSOMMATION: 07/10/2022", "ms": 2890, "cent": 0.859}
+{"foto": "test_00182.jpg", "srok": "2021-10-28", "status": "found", "tekst": "21.10.28", "ms": 3015, "cent": 1.018}
+{"foto": "test_00183.jpg", "srok": "2022-01-11", "status": "found", "tekst": "22.01.11", "ms": 5936, "cent": 1.256}
+{"foto": "test_00187.jpg", "srok": "2022-11-20", "status": "found", "tekst": "PROD: 20.11.2019 20:56 EXP : 20.11.2022 49A3; 유통기한: 제품 밑면의 별도 표기일까지(일,월,년순)", "ms": 2688, "cent": 0.802}
+{"foto": "test_00197.jpg", "srok": "2020-10-31", "status": "found", "tekst": "(17) S.K.T: 10.2020; Parti No.: 827182 10/2020 Son Kul. Ta:", "ms": 2484, "cent": 0.848}
+{"foto": "test_00201.jpg", "srok": "2022-09-30", "status": "found", "tekst": "16:12 LJ200 30/09/2022", "ms": 2483, "cent": 0.886}
+{"foto": "test_00211.jpg", "srok": "2021-06-12", "status": "found", "tekst": "BEST BEFORE: 12.06.2021; 유통기한: 라벨표기일(BEST BEFORE:일.월.년순)까지", "ms": 2656, "cent": 0.852}
+{"foto": "test_00222.jpg", "srok": "2020-12-31", "status": "found", "tekst": "(17) S.K.T. :12.2020", "ms": 2625, "cent": 0.831}
+{"foto": "test_00227.jpg", "srok": "2022-01-31", "status": "found", "tekst": "EXP:01.2022 G.1.207 4", "ms": 1938, "cent": 0.78}
+{"foto": "test_00274.jpg", "srok": null, "status": "ambiguous", "tekst": "Best before / Digunakan sebelum / 此日期前最佳 02.01.2022 CH0702 4/23:46", "ms": 3109, "cent": 0.873}
+{"foto": "test_00289.jpg", "srok": "2023-03-09", "status": "found", "tekst": "HSD: 3 năm kể từ ngày sản xuất NSX: 09.03.2020", "ms": 2827, "cent": 0.95}
+{"foto": "test_00297.jpg", "srok": "2022-12-31", "status": "found", "tekst": "Da consumarsi preferibilmente entro il/ Best before/ À consommer de préférence avant le ... 31/12/2022", "ms": 2234, "cent": 0.67}
+{"foto": "test_00315.jpg", "srok": "2022-07-20", "status": "found", "tekst": "2022.07.20. 11:57 까지; 유통기한 상단표기일까지", "ms": 1953, "cent": 0.669}
+{"foto": "test_00322.jpg", "srok": "2021-11-09", "status": "found", "tekst": "2021.11.09A", "ms": 2375, "cent": 0.774}
+{"foto": "test_00332.jpg", "srok": "2022-08-24", "status": "found", "tekst": "유통기한: 별도 표기일까지 · 2022.08.24", "ms": 2125, "cent": 0.73}
+{"foto": "test_00367.jpg", "srok": "2022-09-25", "status": "found", "tekst": "유통기한 2022.09.25", "ms": 2000, "cent": 0.804}
+{"foto": "test_00368.jpg", "srok": null, "status": "found", "tekst": "• 제조연월일 : 2021.01.02 B 02:23 김민찬", "ms": 3172, "cent": 0.823}
+{"foto": "test_00372.jpg", "srok": "2020-12-10", "status": "found", "tekst": "2020.12.10 까지", "ms": 1594, "cent": 0.546}
+{"foto": "test_00378.jpg", "srok": "2021-05-28", "status": "found", "tekst": "ELT 2021.05.28; 유통기한: 별도표기일까지", "ms": 2593, "cent": 0.852}
+{"foto": "test_00389.jpg", "srok": "2022-04-01", "status": "found", "tekst": "2022.04.01", "ms": 2577, "cent": 0.744}
+{"foto": "test_00432.jpg", "srok": "2021-09-22", "status": "found", "tekst": "Best before 22-09-2021 266 C", "ms": 2078, "cent": 0.602}
+{"foto": "test_00434.jpg", "srok": "2021-03-01", "status": "found", "tekst": "유통기한 2021.03.01까지", "ms": 2922, "cent": 0.748}
+{"foto": "test_00437.jpg", "srok": "2021-07-13", "status": "found", "tekst": "2020-07-13; 保质期：一年; 生产日期：见包装印码（年/月/日）; 유통기한: 제조일로부터 1년까지", "ms": 3031, "cent": 0.777}
+{"foto": "test_00442.jpg", "srok": "2020-12-19", "status": "found", "tekst": "2020.12.19까지", "ms": 2015, "cent": 0.793}
+{"foto": "test_00456.jpg", "srok": "2021-01-16", "status": "found", "tekst": "유통기한: 2021.01.16 까지", "ms": 2015, "cent": 0.66}
+{"foto": "test_00459.jpg", "srok": "2021-12-13", "status": "found", "tekst": "21.12.13 까지", "ms": 2860, "cent": 0.767}
+{"foto": "test_00466.jpg", "srok": "2021-09-17", "status": "found", "tekst": "유통기한 제품 별도 표시일까지 … 17-09-2021", "ms": 3422, "cent": 0.81}
+{"foto": "test_00486.jpg", "srok": "2021-09-30", "status": "found", "tekst": "EXP : 2021.09.30", "ms": 2686, "cent": 0.704}
+{"foto": "test_00495.jpg", "srok": "2022-01-09", "status": "found", "tekst": "유통기한 : 2022.01.09 12:56 하종현 A 까지", "ms": 2984, "cent": 0.791}
+{"foto": "test_00511.jpg", "srok": "2021-06-13", "status": "found", "tekst": "유통기한 2021.06.13 까지 전행호 08:34 B02", "ms": 1936, "cent": 0.812}
+{"foto": "test_00525.jpg", "srok": "2021-04-20", "status": "found", "tekst": "**Date de production/Manufacturing Date/تاريخ الإنتاج ***A consommer de préférence avant le/Best before/يُستهلك قبل 20-04-21 268/296 L4 A; 유통기한: 뒷면별도표시일까지(일,월,년순)", "ms": 4094, "cent": 1.026}
+{"foto": "test_00533.jpg", "srok": "2021-03-18", "status": "found", "tekst": "2021.03.18까지", "ms": 1905, "cent": 0.708}
+{"foto": "test_00543.jpg", "srok": "2021-05-22", "status": "found", "tekst": "02:43:49 BEST BY MAY 22 21 PG 13 JZ-2 SP1", "ms": 2281, "cent": 1.21}
+{"foto": "test_00547.jpg", "srok": "2021-07-13", "status": "found", "tekst": "유통기한 21.07.13까지 A17:12", "ms": 4063, "cent": 1.025}
+{"foto": "test_00580.jpg", "srok": "2021-03-30", "status": "found", "tekst": "2021.03.30까지.장연기.E.E", "ms": 2438, "cent": 1.179}
+{"foto": "test_00582.jpg", "srok": "2021-11-06", "status": "found", "tekst": "Production date PRD: DD.MM.YYYY or YYYY.MM.DD / Best Before EXD: DD.MM.YYYY or YYYY.MM.DD / PRD: 04.11.2020 / EXD: 06.11.2021 / 13:41 L101V2 309/1", "ms": 2468, "cent": 1.123}
+{"foto": "test_00586.jpg", "srok": "2021-09-20", "status": "found", "tekst": "Prod.20.09.2020 D49A Exp.20.09.2021; Prod. date (D.M.Y): Best Before (D.M.Y): Shelf life: 12 months", "ms": 3202, "cent": 1.044}
+{"foto": "test_00587.jpg", "srok": "2022-03-21", "status": "found", "tekst": "2022.03.21 까지", "ms": 2593, "cent": 1.11}
+{"foto": "test_00597.jpg", "srok": "2022-04-01", "status": "found", "tekst": "유통기한:제품에 년, 월, 일순으로 표기된 날까지 … 2022. 04. 01", "ms": 3172, "cent": 1.064}
+{"foto": "test_00604.jpg", "srok": "2021-10-06", "status": "found", "tekst": "BB 2021.10.06", "ms": 2297, "cent": 1.202}
+{"foto": "test_00605.jpg", "srok": "2021-09-24", "status": "found", "tekst": "BB 2021.09.24", "ms": 2608, "cent": 1.19}
+{"foto": "test_00607.jpg", "srok": "2021-09-08", "status": "found", "tekst": "Exp. Date / Prod. Date: BEST BEFORE 08.09.2021; BNF: 200909-A; 유통기한: 현품의 별도 표시일까지 (읽는법: 일/월/년순)", "ms": 3311, "cent": 1.183}
+{"foto": "test_00636.jpg", "srok": "2023-07-01", "status": "found", "tekst": "Da consumarsi preferibilmente entro il - Best before 01.07.2020 00:14 / 01.07.2023 (P183A); 유통기한: 제품측면의 별도 표시일까지 (읽는법 : 일, 월, 년순)", "ms": 4516, "cent": 1.453}
+{"foto": "test_00643.jpg", "srok": "2021-08-13", "status": "found", "tekst": "13/08/2021 C09-20226-G-17:0?-230", "ms": 2906, "cent": 1.232}
+{"foto": "test_00658.jpg", "srok": "2021-04-29", "status": "found", "tekst": "BEST BY APR/29/21 10:00 FL6D", "ms": 1922, "cent": 1.022}

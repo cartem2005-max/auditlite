@@ -1,11 +1,13 @@
-"""Замер чтения срока на своих фото: сколько верно, сколько раз ИИ попросил человека, сколько раз ошибся.
+"""Замер чтения срока с фото: сколько верно, сколько раз ИИ попросил человека, сколько раз ошибся.
 
   python eval/foto.py spisok ПАПКА    сделать таблицу otvety.csv, правильные ответы вписывает человек ДО замера
   python eval/foto.py claude ПАПКА    прочитать все фото так же, как их читает сервис
   python eval/foto.py itogi ПАПКА     сравнить с ответами. Другой способ тоже попадёт сюда, если положить рядом rezultat-ИМЯ.jsonl
+  python eval/foto.py nabor ПАПКА АРХИВ.zip    достать из архива фото, которые названы в otvety.csv
 
 В otvety.csv два столбца. goden_do: 25.12.2026, или 12.2026, если дня на упаковке нет. Если на фото только дата изготовления
 и срок хранения, посчитайте конец срока сами. Если срок прочитать нельзя или его нет, напишите: нет.
+Для чужого набора можно добавить столбец v_nabore: что считает сроком сам набор. Тогда итоги выйдут в двух счётах.
 """
 import calendar
 import csv
@@ -13,6 +15,7 @@ import io
 import json
 import statistics
 import sys
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -45,13 +48,16 @@ def parse(text: str) -> date | None:
     return date(year, month, parts[0] if len(parts) == 3 else calendar.monthrange(year, month)[1])
 
 
-def answers(folder: Path) -> dict[str, date | None]:
+def table(folder: Path) -> list[dict]:
     with (folder / "otvety.csv").open(encoding="utf-8-sig", newline="") as file:
-        rows = list(csv.DictReader(file, delimiter=";"))
+        return list(csv.DictReader(file, delimiter=";"))
+
+
+def answers(folder: Path, column: str = "goden_do") -> dict[str, date | None]:
     found, bad = {}, []
-    for row in rows:
+    for row in table(folder):
         try:
-            found[row["foto"]] = parse(row["goden_do"] or "")
+            found[row["foto"]] = parse(row[column] or "")
         except ValueError:
             bad.append(row["foto"])
     if bad:
@@ -59,14 +65,25 @@ def answers(folder: Path) -> dict[str, date | None]:
     return found
 
 
+def unpack(folder: Path, archive: Path) -> None:
+    names = {row["foto"] for row in table(folder)}
+    with zipfile.ZipFile(archive) as pack:
+        inside = {Path(name).name: name for name in pack.namelist() if "/evaluation/images/" in name}
+        if missing := sorted(names - set(inside)):
+            sys.exit("Нет в архиве: " + ", ".join(missing))
+        for name in names:
+            (folder / name).write_bytes(pack.read(inside[name]))
+    print(f"Фото: {len(names)}")
+
+
 def make_list(folder: Path) -> None:
-    table = folder / "otvety.csv"
-    if table.exists():
-        sys.exit(f"{table} уже есть, не трогаю: там могут быть ваши ответы")
+    path = folder / "otvety.csv"
+    if path.exists():
+        sys.exit(f"{path} уже есть, не трогаю: там могут быть ваши ответы")
     names = [p.name for p in photos_in(folder)]
-    with table.open("w", encoding="utf-8-sig", newline="") as file:  # с меткой, иначе Excel испортит русские буквы
+    with path.open("w", encoding="utf-8-sig", newline="") as file:  # с меткой, иначе Excel испортит русские буквы
         csv.writer(file, delimiter=";").writerows([("foto", "goden_do")] + [(name, "") for name in names])
-    print(f"Фото: {len(names)}. Впишите сроки в {table}")
+    print(f"Фото: {len(names)}. Впишите сроки в {path}")
 
 
 def run_claude(folder: Path) -> None:
@@ -117,7 +134,13 @@ def totals(truth: dict, rows: list[dict]) -> dict:
 
 
 def show(folder: Path) -> None:
-    truth = answers(folder)
+    compare(folder, answers(folder))
+    if "v_nabore" in table(folder)[0]:
+        print("\nПо разметке самого набора:\n")
+        compare(folder, answers(folder, "v_nabore"))
+
+
+def compare(folder: Path, truth: dict[str, date | None]) -> None:
     done = {path.stem.removeprefix("rezultat-"): totals(truth, lines(path)) for path in sorted(folder.glob("rezultat-*.jsonl"))}
     if not done:
         sys.exit("Результатов пока нет")
@@ -141,6 +164,9 @@ def show(folder: Path) -> None:
 
 if __name__ == "__main__":
     actions = {"spisok": make_list, "claude": run_claude, "itogi": show}
-    if len(sys.argv) != 3 or sys.argv[1] not in actions or not Path(sys.argv[2]).is_dir():
+    if len(sys.argv) == 4 and sys.argv[1] == "nabor" and Path(sys.argv[3]).is_file():
+        unpack(Path(sys.argv[2]), Path(sys.argv[3]))
+    elif len(sys.argv) != 3 or sys.argv[1] not in actions or not Path(sys.argv[2]).is_dir():
         sys.exit(__doc__)
-    actions[sys.argv[1]](Path(sys.argv[2]))
+    else:
+        actions[sys.argv[1]](Path(sys.argv[2]))

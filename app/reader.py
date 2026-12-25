@@ -79,24 +79,96 @@ def enabled() -> bool:
 
 
 MONTHS = ("янв jan", "фев feb", "мар mar", "апр apr", "май мая may", "июн jun", "июл jul", "авг aug", "сен sep", "окт oct", "ноя nov", "дек dec")
+UNITS = {("hours", 1): ("час", "hour", "hr"), ("days", 1): ("сут", "дн", "ден", "day"), ("days", 7): ("нед", "week"),
+         ("months", 1): ("мес", "month"), ("months", 12): ("год", "лет", "year")}
 
 
-def seen(date: str, raw: str) -> bool:
-    """Защита от выдуманной даты: день, месяц и год обязаны стоять в тексте, который ИИ сам переписал с упаковки."""
-    digits = "".join(re.findall(r"\d", raw))
-    parts = date.split("-")
-    year, month, day = ([""] + parts if len(date) == 5 else parts + [""])[:3]  # на упаковке может не быть года или дня
-    if not 1 <= int(month) <= 12:
-        return False  # ИИ перепутал день и месяц
-    named = any(word in raw.lower() for word in MONTHS[int(month) - 1].split())
-    return year[2:] in digits and (named or str(int(month)) in digits) and (not day or str(int(day)) in digits)
+def _month(word: str) -> int:
+    if word.isdigit():
+        return int(word)
+    return next((n for n, names in enumerate(MONTHS, 1) if word.startswith(tuple(names.split()))), 0)
+
+
+def _full(year: str, month: str, day: str) -> str | None:
+    if len(year) not in (2, 4) or not (year + day).isdigit() or len(day) > 2:
+        return None
+    try:
+        return Day(int(year) + (2000 if len(year) == 2 else 0), _month(month), int(day)).isoformat()
+    except ValueError:
+        return None
+
+
+TIME = r"(?<![\d:])\d{1,2}:\d\d(?![\d:])"
+# 72 ч, 5 суток, 5-ти суток, 3 (трое) суток
+LIFE = re.compile(r"(\d+(?:[.,]\d)?)\s*(?:-?\s*(?:х|ти|и|ми)(?![а-яё])\s*)?(?:\([^)]*\)\s*)?(ч(?![а-яё])|h(?![a-z])|[^\W\d_]+)")
+LONG = r"(?<!\d)\d{1,3}\s*(?:-?(?:х|ти)\s*)?(?:ч(?![а-яё])|час|сут|дн|ден|нед|мес|hour|day|week|month)"
+WHOLE = r"\d{1,4}\s?[./,-]\s?\d{1,2}\s?[./,-]\s?(?:\d{4}|\d\d)|(?<!\d)(?:\d{6}|\d{8})(?!\d)|(?<!\d)\d\d?\s*[а-яёa-z]{3,}\.?\s*\d{2,4}"
+
+
+def dates(raw: str) -> set[str]:
+    """Все даты, которые напечатаны в тексте: 2026-12-21, без дня 2026-12, без года 12-21."""
+    text = re.sub(TIME, "|", raw.lower())  # время не дата
+    text = re.sub(LONG, "|", text)  # 72 ч и 30 суток не год
+    text = re.sub(r"(?<!\d)(\d\d)(\d\d)(\d{4}|\d\d)(?!\d)", r"\1.\2.\3", text)  # 211226 и 21122026
+    text = re.sub(r"(?<![\d.])(\d\d?\.\d\d?)[\s-]+(?=\d\d?[.-]\d\d(?![\d.]))", r"\1|", text)  # «20.12 25.12» это две даты, а не одна
+    # у нас пишут день.месяц.год. Другой порядок допускаем только рядом с чужими буквами: на корейской упаковке год стоит первым
+    ours = re.search("[а-яё]", text) or (re.search(r"\d\.\d", text) and not re.search(r"[^\W\d_a-z]", text))
+    found = set()
+    for run in re.findall(r"(?:(?:\d+|[^\W\d_]+)[\s.,/\\«»·•-]{0,3})+", text):
+        words, used = re.findall(r"\d+|[^\W\d_]+", run), set()
+        for n, (a, b, c) in enumerate(zip(words, words[1:], words[2:])):
+            if {n, n + 1, n + 2} & used:
+                continue  # конец одной даты с началом другой не склеиваем
+            american = _full(c, a, b) if not ours or not (a + b).isdigit() else None  # DEC 21 2026
+            days = [day for day in (_full(c, b, a), _full(a, b, c), american) if day]
+            found.update(days[:1] if ours else days)
+            if days and max(days) > "2015":
+                used |= {n, n + 1, n + 2}
+        for n, (a, b) in enumerate(zip(words, words[1:])):
+            if {n, n + 1} & used:
+                continue
+            if day := _full(b, a, "1"):
+                found.add(day[:7])
+            for day, month in ((a, b), (b, a)) if a.isalpha() else ((a, b),):
+                if day := _full("2024", month, day):  # високосный: 29.02 тоже бывает
+                    found.add(day[5:])
+    return found
+
+
+def lives(raw: str) -> set[tuple[str, float]]:
+    """Все сроки хранения в тексте. «26 годен» и «2026 года» это не срок."""
+    return {(unit, float(number.replace(",", ".")) * times) for number, word in LIFE.findall(raw)
+            if len(number) < 4 and not word.startswith(("годен", "годн"))
+            for (unit, times), names in UNITS.items() if word.startswith(names) or (unit == "hours" and word in ("ч", "h"))}
+
+
+def _has_time(raw: str, clock: str) -> bool:
+    """Время ищем в том, что осталось без дат: 12 и 21 из «21.12.26» это не часы."""
+    rest = re.sub(r"(?<![\d.])\d\d?\.\d\d(?![\d.])(?=.*\d\d?[:.-]\d\d)", "|", re.sub(WHOLE, "|", raw), flags=re.S)
+    hour, minute = (int(n) for n in clock.split(":"))
+    exact = rf"(?<!\d)0?{hour}(?:\s?\D\s?|\s*ч\w*\.?\s*)?{minute:02}(?!\d)"
+    return bool(re.search(exact, rest) or minute == 0 and re.search(rf"(?<![\d:.-])0?{hour}\s*ч", rest))
+
+
+def seen(reading: "Reading") -> bool:
+    """Защита от выдуманного: дата, время и срок хранения обязаны стоять в тексте, который ИИ сам переписал с упаковки."""
+    raw = reading.raw_text.lower()
+    day, clock = (reading.use_by_date, reading.use_by_time) if reading.use_by_date else (reading.made_date, reading.made_time)
+    if not day or day not in dates(raw):
+        return False
+    if clock and not _has_time(raw, clock):
+        return False
+    if not reading.use_by_date:
+        return (reading.shelf_life_unit, reading.shelf_life_value) in lives(raw)
+    lost = not clock and re.search(r"(?:до|годен)\D{0,15}[\d.,/ -]{4,11}[\s,]+\d{1,2}:\d\d", raw)
+    return not lost  # время напечатано, а ИИ его пропустил: просроченное утром считалось бы свежим до вечера
 
 
 def to_result(reading: Reading, **spent) -> Result:
-    status, date = reading.status, reading.use_by_date or reading.made_date
+    status = reading.status
     if status == "found":
         try:
-            status = "found" if date and seen(date, reading.raw_text) else "unreadable"
+            status = "found" if seen(reading) else "unreadable"
         except ValueError:
             status = "unreadable"
     today = Day.today()

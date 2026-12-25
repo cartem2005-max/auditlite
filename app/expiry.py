@@ -67,7 +67,7 @@ def with_year(text: str | None, today: date) -> str | None:
 
 def _clock(text: str) -> time:
     """Только ЧЧ:ММ. С часовым поясом или секундами пусть смотрит человек."""
-    if len(text) != 5:
+    if len(text) != 5 or text[2] != ":":  # «10-00» Python понимает как часовой пояс
         raise ValueError(text)
     return time.fromisoformat(text)
 

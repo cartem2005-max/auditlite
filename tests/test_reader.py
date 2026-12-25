@@ -65,6 +65,7 @@ def test_failure_leaves_manual_input(at_expiry):
     client, shoot, _ = at_expiry
     page = shoot(reader.Result("failed"))
     assert "Не получилось прочитать" in page and 'type="date"' in page
+    client.post("/app/audits/1/4/photo/1/delete")  # «Снять заново»
     assert "слишком далеко" in shoot(reader.Result("found", Label(use_by="2001-01-01"), "", "01.01.01"))
     assert "В сроке" in client.post("/app/audits/1/4/expiry", data={"use_by": (today() + timedelta(days=9)).isoformat()}).text
 

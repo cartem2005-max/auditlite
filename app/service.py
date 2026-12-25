@@ -10,6 +10,7 @@ from .db import day_ago, insert, lock, utcnow, young
 from .expiry import Label
 
 SOURCES = ("ai", "person")
+BAD = "state IN (%s)" % ",".join(f"'{state}'" for state in expiry.BAD)  # просрочено или без срока
 CHECKER, STAFF = "checker", "staff"
 LATIN = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
                  "a b v g d e e zh z i y k l m n o p r s t u f h c ch sh sch  y  e yu ya".split(" ")))
@@ -264,8 +265,14 @@ def _editable(con, item: sqlite3.Row) -> None:
 
 
 def default_due(con, item: sqlite3.Row, now: datetime) -> datetime:
-    expired = con.execute("SELECT 1 FROM expiry_reads WHERE audit_item_id=? AND state='expired'", (item["id"],)).fetchone()
-    return task_rules.due(now, expired_product=bool(expired), critical=bool(item["critical"]))
+    bad = con.execute(f"SELECT 1 FROM expiry_reads WHERE audit_item_id=? AND {BAD}", (item["id"],)).fetchone()
+    return task_rules.due(now, expired_product=bool(bad), critical=bool(item["critical"]))
+
+
+def task_title(con, item: sqlite3.Row) -> str:
+    """Просрочки нет, есть только продукт без срока: «Списать просроченное» пекарню бы запутало."""
+    states = {r["state"] for r in con.execute("SELECT state FROM expiry_reads WHERE audit_item_id=?", (item["id"],))}
+    return "Убрать продукт, на котором нет срока" if expiry.UNDATED in states and expiry.EXPIRED not in states else item["task_title"]
 
 
 def set_task(con, item: sqlite3.Row, due_at: str, now: datetime) -> None:
@@ -291,9 +298,10 @@ def set_answer(con, item: sqlite3.Row, answer: str, comment: str, seen: int | No
         raise ServiceError("Появилась новая дата, посмотрите её")
     if answer not in scoring.ANSWERS:
         raise ServiceError("Отметьте «Да» или «Нет»")
-    expired = con.execute("SELECT 1 FROM expiry_reads WHERE audit_item_id=? AND state='expired'", (item["id"],)).fetchone()
-    if expired and answer != scoring.NO:
-        raise ServiceError("Здесь найдена просрочка. Удалите ошибочную дату или отметьте «Нет»")
+    bad = con.execute(f"SELECT state FROM expiry_reads WHERE audit_item_id=? AND {BAD} ORDER BY state", (item["id"],)).fetchone()
+    if bad and answer != scoring.NO:
+        raise ServiceError("Здесь найдена просрочка. Удалите ошибочную дату или отметьте «Нет»" if bad["state"] == expiry.EXPIRED
+                           else "Здесь есть продукт без срока. Уберите его, если ошиблись, или отметьте «Нет»")
     if item["kind"] == "expiry" and answer == scoring.YES and not con.execute("SELECT 1 FROM expiry_reads WHERE audit_item_id=?", (item["id"],)).fetchone():
         raise ServiceError("Сначала введите дату с упаковки")
     # комментарий относится к нарушению: передумал и ответил «Да», значит в отчёте ему не место
@@ -310,17 +318,30 @@ def add_expiry(con, item: sqlite3.Row, tz: str, product: str, label: Label, sour
     verdict = expiry.judge(label, local_now(tz))
     if verdict.state == expiry.ASK:
         raise ServiceError(verdict.why)
+    _keep(con, item, product, source, photo_id, verdict.until.isoformat(timespec="minutes"), verdict.state, verdict.text)
+    return verdict
+
+
+def add_undated(con, item: sqlite3.Row, product: str, photo_id: int | None) -> None:
+    """На упаковке нет срока. Это видит только человек: на фото могла попасть не та сторона."""
+    _editable(con, item)
+    if item["kind"] != "expiry":
+        raise ServiceError("Для этого пункта срок не нужен")
+    if not photo_id:
+        raise ServiceError("Сначала снимите упаковку")
+    _keep(con, item, product, "person", photo_id, "", expiry.UNDATED, expiry.NO_DATE)
+
+
+def _keep(con, item: sqlite3.Row, product: str, source: str, photo_id: int | None, use_by: str, state: str, verdict: str) -> None:
     if photo_id and (done := con.execute("SELECT * FROM expiry_reads WHERE photo_id=?", (photo_id,)).fetchone()):
-        if done["use_by"] == verdict.until.isoformat(timespec="minutes"):
-            return verdict  # одно фото, один продукт: запрос ушёл дважды
+        if done["use_by"] == use_by:
+            return  # одно фото, один продукт: запрос ушёл дважды
         con.execute("DELETE FROM expiry_reads WHERE id=?", (done["id"],))  # дату исправили: последнее слово за человеком
     if con.execute("SELECT COUNT(*) FROM expiry_reads WHERE audit_item_id=?", (item["id"],)).fetchone()[0] >= config.DATES_PER_ITEM:
         raise ServiceError(f"Хватит {config.DATES_PER_ITEM} дат на один пункт")
     insert(con, "expiry_reads", audit_item_id=item["id"], photo_id=photo_id, product=product.strip()[:80] or "Продукт",
-           source=source, use_by=verdict.until.isoformat(timespec="minutes"), state=verdict.state,
-           verdict=verdict.text, created_at=utcnow())
+           source=source, use_by=use_by, state=state, verdict=verdict, created_at=utcnow())
     _recount(con, item["id"])
-    return verdict
 
 
 def ai_allowed(con, company_id: int) -> bool:
@@ -385,7 +406,7 @@ def _recount(con, item_id: int) -> None:
     reads = con.execute("SELECT state, source FROM expiry_reads WHERE audit_item_id=?", (item_id,)).fetchall()
     before = con.execute("SELECT answer FROM audit_items WHERE id=?", (item_id,)).fetchone()["answer"]
     waits = before is None and any(r["source"] == "ai" for r in reads)
-    answer = None if not reads or waits else scoring.NO if any(r["state"] == expiry.EXPIRED for r in reads) else scoring.YES
+    answer = None if not reads or waits else scoring.NO if any(r["state"] in expiry.BAD for r in reads) else scoring.YES
     con.execute("UPDATE audit_items SET answer=? WHERE id=?", (answer, item_id))
 
 
@@ -406,7 +427,7 @@ def finish_audit(con, audit_id: int) -> None:
 
 def _look_again(con, audit_id: int, now: datetime) -> None:
     """Проверку могли начать вчера: то, что было в сроке, к завершению уже просрочено."""
-    for read in con.execute("SELECT r.* FROM expiry_reads r JOIN audit_items i ON i.id=r.audit_item_id WHERE i.audit_id=? AND r.state<>'expired'",
+    for read in con.execute(f"SELECT r.* FROM expiry_reads r JOIN audit_items i ON i.id=r.audit_item_id WHERE i.audit_id=? AND NOT r.{BAD}",
                             (audit_id,)).fetchall():
         verdict = expiry.weigh(datetime.fromisoformat(read["use_by"]), now)
         if verdict.state == expiry.EXPIRED:
@@ -423,14 +444,14 @@ def complete(con, audit: sqlite3.Row, now: datetime) -> None:
     for row in rows:
         if row["answer"] != scoring.NO:
             continue
-        expired = con.execute("SELECT product, verdict FROM expiry_reads WHERE audit_item_id=? AND state='expired'",
+        expired = con.execute(f"SELECT product, verdict FROM expiry_reads WHERE audit_item_id=? AND {BAD}",
                               (row["id"],)).fetchall()
         details = "; ".join(f"{e['product']}: {e['verdict'].lower()}" for e in expired) or row["comment"]
         due = task_rules.due(now, expired_product=bool(expired), critical=bool(row["critical"])).isoformat(timespec="minutes")
         if row["due_at"] and datetime.fromisoformat(row["due_at"]) > now:
             due = row["due_at"]  # срок выбрал проверяющий, и он ещё не прошёл
         insert(con, "tasks", company_id=audit["company_id"], audit_item_id=row["id"], point_id=audit["point_id"],
-               title=row["task_title"], details=details,
+               title=task_title(con, row), details=details,
                due_at=due, created_at=utcnow())
 
 
@@ -448,7 +469,7 @@ def send(con, audit: sqlite3.Row) -> None:
         event(con, audit["company_id"], "first_task")
     # с отправкой протянули, и срок прошёл раньше, чем пекарня увидела замечание: отсчитываем заново
     now = local_now(con.execute("SELECT tz FROM points WHERE id=?", (audit["point_id"],)).fetchone()["tz"])
-    for task in con.execute("SELECT t.id, t.due_at, i.critical, EXISTS(SELECT 1 FROM expiry_reads r WHERE r.audit_item_id=i.id AND r.state='expired') AS expired "
+    for task in con.execute(f"SELECT t.id, t.due_at, i.critical, EXISTS(SELECT 1 FROM expiry_reads r WHERE r.audit_item_id=i.id AND r.{BAD}) AS expired "
                             "FROM tasks t JOIN audit_items i ON i.id=t.audit_item_id WHERE i.audit_id=?", (audit["id"],)).fetchall():
         if datetime.fromisoformat(task["due_at"]) <= now:
             due = task_rules.due(now, expired_product=bool(task["expired"]), critical=bool(task["critical"]))
@@ -495,16 +516,16 @@ def seen(con, audit_id: int) -> dict:
 
 
 def photos_before(con, task: sqlite3.Row) -> list[sqlite3.Row]:
-    """Фото нарушения. В пункте про сроки продуктов бывает несколько, показываем только просроченные."""
+    """Фото нарушения. В пункте про сроки продуктов бывает несколько, показываем только просроченные и без срока."""
     item = (task["audit_item_id"],)
-    bad = "SELECT photo_id FROM expiry_reads WHERE audit_item_id=? AND state='expired'"
+    bad = f"SELECT photo_id FROM expiry_reads WHERE audit_item_id=? AND {BAD}"
     if con.execute(bad, item).fetchone():  # фото просроченного могли удалить: чужой продукт вместо него не показываем
         return con.execute(f"SELECT * FROM photos WHERE id IN ({bad}) ORDER BY id", item).fetchall()
     return con.execute("SELECT * FROM photos WHERE audit_item_id=? ORDER BY id DESC LIMIT 1", item).fetchall()
 
 
 def new_due(con, task: sqlite3.Row, now: datetime) -> datetime:
-    expired = con.execute("SELECT 1 FROM expiry_reads WHERE audit_item_id=? AND state='expired'", (task["audit_item_id"],)).fetchone()
+    expired = con.execute(f"SELECT 1 FROM expiry_reads WHERE audit_item_id=? AND {BAD}", (task["audit_item_id"],)).fetchone()
     return task_rules.again(now, datetime.fromisoformat(task["due_at"]), expired_product=bool(expired))
 
 

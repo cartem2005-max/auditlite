@@ -68,10 +68,11 @@ class Result:
     tokens_in: int = 0
     tokens_out: int = 0
     ms: int = 0
+    note: str = ""  # объяснение точнее общего
 
     @property
     def why(self) -> str:
-        return WHY.get(self.status, "")
+        return self.note or WHY.get(self.status, "")
 
 
 def enabled() -> bool:
@@ -164,6 +165,20 @@ def seen(reading: "Reading") -> bool:
     return not lost  # время напечатано, а ИИ его пропустил: просроченное утром считалось бы свежим до вечера
 
 
+MADE = (("фасов", "фасовки"), ("изготов", "изготовления"), ("произв", "изготовления"), ("выработ", "изготовления"), ("упаков", "упаковки"))
+USE_BY = re.compile("годе?н|срок|употреб|реализ|exp(?!ort)|best|use by|(?<![а-яё])до(?![а-яё])")
+
+
+def only_made(reading: Reading) -> str:
+    """На фото только дата фасовки или изготовления. Она видна, но не отвечает, просрочен ли продукт."""
+    raw = reading.raw_text.lower()
+    printed = [day for day in dates(raw) if len(day) == 10]
+    name = next((name for stem, name in MADE if stem in raw), "")
+    if not name or len(printed) != 1 or reading.use_by_date or lives(raw) or USE_BY.search(raw):
+        return ""
+    return f"На фото дата {name} {Day.fromisoformat(printed[0]):%d.%m.%Y}. Снимите сторону упаковки, где написан срок, или введите его сами"
+
+
 def to_result(reading: Reading, **spent) -> Result:
     status = reading.status
     if status == "found":
@@ -171,6 +186,8 @@ def to_result(reading: Reading, **spent) -> Result:
             status = "found" if seen(reading) else "unreadable"
         except ValueError:
             status = "unreadable"
+    if status != "handwritten" and (note := only_made(reading)):
+        return Result("made", None, (reading.product or "")[:80], reading.raw_text.strip()[:200], note=note, **spent)
     today = Day.today()
     label = Label(with_year(reading.use_by_date, today), reading.use_by_time, with_year(reading.made_date, today), reading.made_time,
                   reading.shelf_life_value, reading.shelf_life_unit) if status == "found" else None

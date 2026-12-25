@@ -8,6 +8,9 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
 EXPIRED, TODAY, SOON, OK, ASK = "expired", "today", "soon", "ok", "ask"
+UNDATED = "undated"  # на упаковке нет срока, бывает одна дата фасовки
+BAD = (EXPIRED, UNDATED)  # такое продавать нельзя
+NO_DATE = "На упаковке нет срока"
 SOON_DAYS = 2
 OLDEST = timedelta(days=3 * 365)
 FARTHEST = timedelta(days=6 * 365)

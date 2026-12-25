@@ -22,7 +22,7 @@ from starlette.exceptions import HTTPException as AnyHttpError
 from starlette.requests import ClientDisconnect
 
 from . import backup, bakery, catalog, checklist, config, db, drafter, guard, market, photos, reader, scoring, security, service, task_rules, telegram
-from .expiry import Label
+from .expiry import BAD, Label
 from .pictures import picture
 
 HERE = Path(__file__).parent
@@ -739,7 +739,8 @@ def question(request: Request, con: Db, company: Company, audit_id: int, pos: in
     quick = [(name, evening + timedelta(days=days)) for name, days in (("Сегодня", 0), ("Завтра", 1), ("3 дня", 3))]
     following = con.execute("SELECT * FROM audit_items WHERE audit_id=? AND pos=?", (audit_id, pos + 1)).fetchone()
     return page(request, "question.html", company=company, audit=audit, item=item, point=point, total=total,
-                photos=pics, reads=reads, following=following, error=error,
+                photos=pics, reads=reads, bad=[r for r in reads if r["state"] in BAD], task_title=service.task_title(con, item),
+                following=following, error=error,
                 pending=pending, tried=tried, scan=bool(item["kind"] == "expiry" and pending and not tried and reader.enabled()),
                 due=due, now=now, last=now + timedelta(days=config.DUE_DAYS), quick=[(name, at) for name, at in quick if at > now])
 
@@ -817,14 +818,18 @@ def read_date(con: Db, company: Company, audit_id: int, pos: int):
 
 @web.post("/app/audits/{audit_id}/{pos}/expiry")
 def add_expiry(con: Db, company: Company, audit_id: int, pos: int, product: Annotated[str, Form()] = "",
-               use_by: Annotated[str, Form()] = "", use_by_time: Annotated[str, Form()] = "", photo: Annotated[int, Form()] = 0):
+               use_by: Annotated[str, Form()] = "", use_by_time: Annotated[str, Form()] = "", photo: Annotated[int, Form()] = 0,
+               undated: Annotated[bool, Form()] = False):
     audit, item = own_item(con, audit_id, pos, company["id"])
     point = own(con, "point_list", audit["point_id"], company["id"])
     here = f"/app/audits/{audit_id}/{pos}"
     # дату вводят к тому фото, которое человек видел: второй телефон мог уже прислать следующее
     last = con.execute("SELECT MAX(id) FROM photos WHERE audit_item_id=? AND (?=0 OR id=?)", (item["id"], photo, photo)).fetchone()[0]
     try:
-        service.add_expiry(con, item, point["tz"], product, Label(use_by=use_by or None, use_by_time=use_by_time or None), "person", last)
+        if undated:
+            service.add_undated(con, item, product, last)
+        else:
+            service.add_expiry(con, item, point["tz"], product, Label(use_by=use_by or None, use_by_time=use_by_time or None), "person", last)
     except service.ServiceError as error:
         return refuse(con, here, error)
     return go(here)

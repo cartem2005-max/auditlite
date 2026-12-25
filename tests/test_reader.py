@@ -89,3 +89,25 @@ def test_short_life_label_without_year():
     got = reader.to_result(reading(status="found", raw_text=f"Изготовлено {day:%d.%m} 09:30 Срок годности 24 часа", made_date=f"{day:%m-%d}",
                                    made_time="09:30", shelf_life_value=24, shelf_life_unit="hours"))
     assert got.label.made == day.isoformat() and got.label.life == 24
+
+
+RICE = "AB CHIQARILGAN SANA / ИЗГОТОВЛЕНИЯ OLANGAN SANA / ДАТА ФАСОВКИ 13.03.2026"  # пачка риса из замера, срок на другой стороне
+
+
+@pytest.mark.parametrize("fields", [dict(status="unreadable"), dict(status="found", made_date="2026-03-13"), dict(status="ambiguous", made_date="2026-03-13")])
+def test_packing_date_is_named_and_not_called_unreadable(fields):
+    got = reader.to_result(reading(raw_text=RICE, product="Рис", **fields))
+    assert got.status == "made" and got.label is None and got.product == "Рис"
+    assert "дата фасовки 13.03.2026" in got.why and "разобрать" not in got.why
+
+
+@pytest.mark.parametrize("raw", ["ИЗГОТОВЛЕНО 13.03.2026 ГОДЕН ДО 1?.09.2026", "Дата изготовления 13.03.2026, срок годности на крышке", "13.03.2026",
+                                 "Изготовлено 13.03.2026, 180 суток", "Изготовлено 13.03.2026 20.03.2026", "Дата изготовления"])
+def test_other_dates_keep_the_old_words(raw):
+    assert reader.to_result(reading(status="unreadable", raw_text=raw)).status == "unreadable"
+
+
+def test_packing_date_on_the_screen(at_expiry):
+    _, shoot, _ = at_expiry
+    page = shoot(reader.to_result(reading(status="unreadable", raw_text=RICE)))
+    assert "Это не срок годности" in page and "дата фасовки 13.03.2026" in page and "Снять заново" in page

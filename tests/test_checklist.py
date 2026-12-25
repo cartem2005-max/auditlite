@@ -177,7 +177,7 @@ def test_owner_edits_adds_and_removes(owner):
 
 @pytest.mark.parametrize("data, words", [
     ({"question": " "}, "Напишите, что проверить"), ({"question": "я" * 141}, "до 140 знаков"), ({"points": "7"}, "Выберите раздел"),
-    ({"section": "Крыша"}, "Выберите раздел"), ({"question": "вход, зал и столики чистые"}, "уже есть")])
+    ({"section": "Крыша"}, "Выберите раздел"), ({"question": "вход и зал чистые"}, "уже есть")])
 def test_bad_question(owner, data, words):
     page = owner.post(LIST + "/items/new", data={"question": "Новый", "section": "Зал", "points": "3"} | data)
     assert words in page.text and page.url.path == LIST + "/items/new" and questions("draft") == []

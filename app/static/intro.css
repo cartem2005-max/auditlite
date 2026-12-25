@@ -2,6 +2,8 @@
    Двигаем лишь transform и opacity: их рисует видеокарта, поэтому без рывков. */
 .warming { opacity: .01 }
 .shown { animation: card .3s ease-out both }
+/* Кнопки уже лежат поверх заставки, но их ещё не видно: нажатие должно только пропускать её. */
+.warming .land, .shown .land { pointer-events: none }
 @keyframes card { from { opacity: .01 } }
 .playing .land { position: absolute; z-index: 10; inset: 0; overflow: hidden; padding: inherit; border-radius: 52px; background: #fff; opacity: 0; will-change: transform, opacity }
 #intro { position: absolute; z-index: 9; inset: 0; overflow: hidden; background: #0b0b0c }
@@ -30,6 +32,6 @@
 /* Скрипт не загрузился: через четыре секунды страница открывается сама. */
 .playing:not(.warming, .shown) .land { animation: open .3s 4s both }
 .playing:not(.warming, .shown) #intro { animation: gone .3s 4s both }
-@keyframes open { from { opacity: 0 } to { opacity: 1 } }
+@keyframes open { from { opacity: 0; visibility: hidden } to { opacity: 1; visibility: visible } }
 @keyframes gone { to { opacity: 0; visibility: hidden } }
 @media (prefers-reduced-motion: reduce) { #intro { display: none } .playing .land { opacity: 1 } }

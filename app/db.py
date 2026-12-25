@@ -78,6 +78,15 @@ CREATE TABLE IF NOT EXISTS telegrams(
 CREATE TABLE IF NOT EXISTS notices(
   id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL REFERENCES telegrams(chat_id) ON DELETE CASCADE, key TEXT NOT NULL,
   text TEXT NOT NULL, path TEXT NOT NULL, created_at TEXT NOT NULL, send_at TEXT NOT NULL, sent_at TEXT, UNIQUE(chat_id, key));
+CREATE INDEX IF NOT EXISTS points_company_id ON points(company_id);
+CREATE INDEX IF NOT EXISTS audits_company_id ON audits(company_id);
+CREATE INDEX IF NOT EXISTS audits_point_id ON audits(point_id);
+CREATE INDEX IF NOT EXISTS tasks_company_id ON tasks(company_id);
+CREATE INDEX IF NOT EXISTS tasks_point_id ON tasks(point_id);
+CREATE INDEX IF NOT EXISTS photos_audit_item_id ON photos(audit_item_id);
+CREATE INDEX IF NOT EXISTS photos_task_id ON photos(task_id);
+CREATE INDEX IF NOT EXISTS photos_created_at ON photos(created_at);
+CREATE INDEX IF NOT EXISTS expiry_reads_audit_item_id ON expiry_reads(audit_item_id);
 DROP VIEW IF EXISTS point_list;
 CREATE VIEW point_list AS
   SELECT p.*, u.email AS login FROM points p LEFT JOIN users u ON u.id=p.user_id;

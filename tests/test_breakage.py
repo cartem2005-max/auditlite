@@ -137,7 +137,7 @@ def test_skipped_questions_are_visible_in_the_result(new_client):
     """19 раз «Здесь этого нет» и одно «Да» дают 100 из 100 без единого слова о пропущенном."""
     owner = owner_of(new_client)
     audit(owner, na=range(2, 21))
-    assert re.search(r"\b19\b", words(owner.get("/app/audits/1/result")))
+    assert "Проверили 1 из 20 пунктов" in words(owner.get("/app/audits/1/result"))
 
 
 # --- страница 500 ---

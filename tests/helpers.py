@@ -104,6 +104,14 @@ def audit(client, no=(), na=(), point=1, send=False, template=1) -> int:
     return audit_id
 
 
+def without_score(client, point=1) -> int:
+    """До 25.12 проверку из одних «Здесь этого нет» можно было завершить. В базе такие остались, страницы обязаны их показывать."""
+    audit_id = audit(client, point=point)
+    write("UPDATE audit_items SET answer='na' WHERE audit_id=?", audit_id)
+    write("UPDATE audits SET score=NULL WHERE id=?", audit_id)
+    return audit_id
+
+
 def shift_of(new_client, login="lesnaya", password="smena-hleb-3"):
     shift = new_client()
     assert shift.post("/login", data={"email": login, "password": password}).url.path == "/my"

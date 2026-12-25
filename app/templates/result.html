@@ -4,7 +4,7 @@
 {% set closed = tasks|selectattr("status", "equalto", "closed")|list %}
 {% block before %}{{ ui.checker(3 if to_send else 4) }}{% endblock %}
 {% block main %}
-{% macro left_out() %}{% if skipped %}<p class="mut">Не проверяли пунктов: {{ skipped }}</p>{% endif %}{% endmacro %}
+{% macro left_out() %}{% if seen.done < seen.total %}<p class="mut">Проверили {{ seen.done }} из {{ seen.total }} пунктов</p>{% endif %}{% endmacro %}
 {% macro list() %}<ul class="rows">{% for t in tasks %}<li><a class="row" href="{{ url('/app/tasks/%d' % t.id) }}">{% if t.overdue %}<i class="dot"></i>{% endif %}<span><b>{{ t.title }}</b><small class="{{ 'hot' if t.overdue else '' }}">{{ ui.state(t)|capitalize }}</small></span></a></li>{% endfor %}</ul>{% endmacro %}
 {% if to_send %}
 <p class="mut">{{ point.name }}, {{ audit.finished_at|day(point.tz) }}</p>

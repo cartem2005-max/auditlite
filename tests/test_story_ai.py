@@ -70,7 +70,7 @@ def test_ai_reads_wrong_and_person_corrects(monkeypatch, check):
     owner, audit_id, here = check
     fake_claude(monkeypatch, reply(parsed=reading(status="found", use_by_date="2026-12-02", raw_text="годен до 02.12.2026", product="Сливки")))
     owner.post(here + "/read")
-    assert one("SELECT answer FROM audit_items WHERE pos=7")[0] == "no" and "Просрочено" in owner.get(here).text
+    assert one("SELECT answer FROM audit_items WHERE pos=7")[0] is None and "Просрочено" in owner.get(here).text
     assert "просрочка" in owner.post(here, data={"answer": "yes"}).text  # просто так «Да» не поставить
     owner.post(f"{here}/expiry/1/delete")
     owner.post(here + "/expiry", data={"product": "Сливки", "use_by": "2027-01-02"})

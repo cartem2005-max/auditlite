@@ -316,7 +316,7 @@ def test_report_link_can_be_changed(new_client):
     register(stranger, "b@example.com")
     client.post("/app/audits", data={"point_id": 1, "template_id": 1})
     for pos in range(1, 21):
-        client.post(f"/app/audits/1/{pos}", data={"answer": "na"})
+        client.post(f"/app/audits/1/{pos}", data={"answer": "yes" if pos == 1 else "na"})
     client.post("/app/audits/1/finish")
     old = "/r/" + one("SELECT report_token FROM audits")[0]
     assert "Сменить ссылку" in client.get(old).text and "Сменить ссылку" not in stranger.get(old).text

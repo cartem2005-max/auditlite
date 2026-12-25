@@ -4,7 +4,7 @@ import pytest
 from app import config, db, service
 from test_flow import one, rows, write
 from helpers import (audit, clock, image, main_screen, owner_of, quick_disk, quick_passwords, shift_of, start,  # noqa: F401
-                               status, upload)
+                               status, upload, without_score)
 
 
 @pytest.mark.parametrize("failed, score, level", [
@@ -27,7 +27,7 @@ def test_score_and_colour(new_client, failed, score, level):
 
 def test_nothing_applies_means_no_score(new_client):
     client = owner_of(new_client)
-    audit(client, na=range(1, 21))
+    without_score(client)
     assert one("SELECT score FROM audits")[0] is None and main_screen()["level"] == "none"
     for path in ("/app", "/app/points/1", "/app/audits/1/result"):
         assert client.get(path).status_code == 200, path
@@ -35,7 +35,7 @@ def test_nothing_applies_means_no_score(new_client):
 
 def test_report_without_score_has_no_program_words(new_client):
     client = owner_of(new_client)
-    audit(client, na=range(1, 21))
+    without_score(client)
     assert "None" not in client.get("/r/" + one("SELECT report_token FROM audits")[0]).text
 
 

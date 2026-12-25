@@ -42,12 +42,12 @@ details{margin-top:18px}summary{min-height:48px;padding:12px 0;font-weight:500;c
 .stack{position:relative;flex:1;min-height:250px;--p:0}
 .card{position:absolute;inset:0;border-radius:28px;background:#fff;box-shadow:0 0 0 1px var(--line),0 24px 50px -30px #0004;overflow:hidden;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;transition:transform .4s var(--ease)}
 .card.next{transform:scale(calc(.94 + .06*var(--p))) translateY(calc(16px - 16px*var(--p)))}.card.drag{transition:none;cursor:grabbing}.card.can{cursor:grab}
-.pic{position:relative;flex:1;min-height:0;background:var(--soft);overflow:hidden}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}.pic .real{object-fit:cover}.pic .carton{object-fit:cover;filter:grayscale(1)}
+.pic{position:relative;flex:1;min-height:0;background:var(--soft);overflow:hidden}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}.pic .real{object-fit:cover}.pic .whole{object-fit:contain}.pic .carton{object-fit:cover;filter:grayscale(1)}
 .txt{padding:20px 22px 22px}.txt p{margin-top:8px;color:var(--mut);font-size:16px}
 .veil{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:64px;font-weight:600;letter-spacing:-.04em;opacity:0;pointer-events:none}.veil.y{background:var(--ink)}.veil.n{background:var(--acc)}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
 .reads{max-height:34dvh;overflow-y:auto}
-@media(max-height:700px){h2{font-size:21px}.txt{padding:15px 18px}.txt p{font-size:15px}.steps{margin-bottom:8px}}
+@media(max-height:700px){.deck .pair label:not(.btn){margin-top:6px;font-size:14px}.deck .stack{min-height:215px}.deck .pair input,.deck form>input{min-height:46px;margin-top:4px;padding:8px 12px}h2{font-size:21px}.txt{padding:15px 18px}.txt p{font-size:15px}.steps{margin-bottom:8px}}
 
 /* шторка снизу */
 dialog{position:fixed;inset:auto 0 0;width:100%;max-width:460px;max-height:92dvh;margin:0 auto;padding:26px 20px max(20px,env(safe-area-inset-bottom));border:0;border-radius:28px 28px 0 0;background:#fff;color:var(--ink)}
@@ -58,7 +58,7 @@ dialog{position:fixed;inset:auto 0 0;width:100%;max-width:460px;max-height:92dvh
 /* итог */
 .num{font-size:120px;line-height:1.02;font-weight:500;letter-spacing:-.065em;margin-left:-6px}
 .bar{height:4px;border-radius:4px;background:var(--line);margin:18px 0 22px;overflow:hidden}.bar b{display:block;height:100%;background:var(--ink);border-radius:4px;animation:fill 1.3s var(--ease) both}@keyframes fill{from{width:0}}
-.ph{display:block;width:100%;max-height:56dvh;object-fit:cover;border-radius:20px;margin-top:12px;background:var(--soft)}
+.ph{display:block;width:100%;max-height:56dvh;object-fit:contain;border-radius:20px;margin-top:12px;background:var(--soft)}
 
 /* первый экран: две двери, проверяющий на светлом, сотрудник на чёрном */
 .land{display:flex;flex-direction:column;flex:1}.land h1{margin:22px 0 18px}
@@ -86,7 +86,7 @@ dialog{position:fixed;inset:auto 0 0;width:100%;max-width:460px;max-height:92dvh
 .dark .push{background:#fff;color:#0b0b0c;margin-bottom:22px}.dark .push .mark{background:#0b0b0c;color:#fff}.dark .push small{color:#55555c}
 @keyframes drop{from{transform:translateY(-160%)}}
 .was{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0 6px}.was span{padding:16px 18px;border-radius:22px;background:#1a1a1c;font-size:56px;line-height:1.1;font-weight:500;letter-spacing:-.05em}.was span+span{background:#fff;color:#0b0b0c}.was small{letter-spacing:0;font-weight:500}.was span+span small{color:#55555c}
-.ab{display:grid;gap:4px}.ab .ph{height:30dvh}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}p.lnk{cursor:default}
+.ab{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.ab .shot:last-child:nth-child(odd){grid-column:1/-1}.ab .ph{height:34dvh;max-height:300px;margin:0}.ab .shot span{left:8px;top:8px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}p.lnk{cursor:default}
 
 /* учётка: кто сейчас в приложении */
 select{appearance:none;cursor:pointer}.who select{text-align-last:right;padding-right:26px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6b73' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E") right center/20px no-repeat}

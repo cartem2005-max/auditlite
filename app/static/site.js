@@ -216,6 +216,7 @@ let frame = 0;  // 0 витрина, 1–3 как это работает, 4 п�
   const refit = () => { fit(); wake(); };
   addEventListener('scroll', wake, { passive: true });
   addEventListener('resize', refit);
+  scene.addEventListener('animationend', e => { if (e.target === scene) refit(); });  // пока сцена едет после заставки, её место мерить рано
   document.addEventListener('visibilitychange', wake);
   document.fonts?.ready.then(refit);
   addEventListener('load', refit);

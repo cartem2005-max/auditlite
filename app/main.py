@@ -567,7 +567,7 @@ def new_question(request: Request, company: Company, error: Said, text: str = ""
 @web.get(LIST + "/items/{item_id}")
 def question_page(request: Request, con: Db, company: Company, item_id: int, error: Said):
     item = own_question(con, item_id, company["id"])
-    return page(request, "item.html", company=company, item=item, base=catalog.ITEMS.get(item["key"]), text=item["question"],
+    return page(request, "item.html", company=company, item=item, base=checklist.origin(item), text=item["question"],
                 sections=catalog.SECTIONS, ai=drafter.enabled(), error=error)
 
 
@@ -617,7 +617,7 @@ def point_page(request: Request, con: Db, company: Company, point_id: int, error
     tasks = con.execute("SELECT * FROM task_list WHERE point_id=? ORDER BY status DESC, due_at", (point_id,)).fetchall()
     templates = con.execute("SELECT * FROM templates WHERE company_id=? AND status='ready'", (company["id"],)).fetchall()
     fixed = {a["id"]: service.with_fixes(con, a["id"], accepted_only=True).score for a in audits}
-    return page(request, "point.html", company=company, point=point, audits=audits, fixed=fixed, templates=templates, error=error, unfinished=service.unfinished(con, company["id"], point_id),
+    return page(request, "point.html", company=company, point=point, audits=audits, fixed=fixed, seen={a["id"]: service.seen(con, a["id"]) for a in audits}, templates=templates, error=error, unfinished=service.unfinished(con, company["id"], point_id),
                 tasks=[with_overdue(t, point["tz"]) for t in tasks])
 
 
@@ -684,7 +684,7 @@ def result(request: Request, con: Db, company: Company, audit_id: int, error: Sa
              con.execute("SELECT * FROM task_list WHERE audit_id=? ORDER BY due_at, id", (audit_id,))]
     return page(request, "result.html", company=company, audit=audit, point=point, tasks=tasks, error=error,
                 now_score=service.with_fixes(con, audit_id, accepted_only=True).score,
-                skipped=sum(i["answer"] == scoring.NA for i in service.items(con, audit_id)))
+                seen=service.seen(con, audit_id))
 
 
 @web.post("/app/audits/{audit_id}/send")
@@ -728,6 +728,9 @@ def question(request: Request, con: Db, company: Company, audit_id: int, pos: in
     total = con.execute("SELECT COUNT(*) FROM audit_items WHERE audit_id=?", (audit_id,)).fetchone()[0]
     pics = con.execute("SELECT * FROM photos WHERE audit_item_id=? ORDER BY id", (item["id"],)).fetchall()
     reads = con.execute("SELECT * FROM expiry_reads WHERE audit_item_id=? ORDER BY id", (item["id"],)).fetchall()
+    if item["kind"] == "expiry":
+        dated = {r["photo_id"] for r in reads}
+        pics.sort(key=lambda p: p["id"] not in dated)  # фото без даты показываем, пока дату не ввели
     pending = pics[-1] if pics and pics[-1]["id"] not in {r["photo_id"] for r in reads} else None
     tried = con.execute("SELECT * FROM ai_reads WHERE photo_id=?", (pics[-1]["id"],)).fetchone() if pics else None
     now = service.local_now(point["tz"])
@@ -744,7 +747,7 @@ def question(request: Request, con: Db, company: Company, audit_id: int, pos: in
 @web.post("/app/audits/{audit_id}/{pos}")
 def answer(con: Db, company: Company, audit_id: int, pos: int, answer: Annotated[str, Form()],
            comment: Annotated[str, Form()] = "", photo: Annotated[UploadFile | None, File()] = None,
-           due_at: Annotated[str, Form()] = ""):
+           due_at: Annotated[str, Form()] = "", seen: Annotated[int | None, Form()] = None):
     audit, item = own_item(con, audit_id, pos, company["id"])
     point = own(con, "point_list", audit["point_id"], company["id"])
     saved, trouble = None, []
@@ -754,7 +757,7 @@ def answer(con: Db, company: Company, audit_id: int, pos: int, answer: Annotated
                 saved = photos.save(con, company["id"], data, audit_item_id=item["id"])
             except photos.PhotoError as error:
                 trouble.append(str(error))  # фото не подошло, но ответ и комментарий человек уже набрал
-        service.set_answer(con, item, answer, comment)
+        service.set_answer(con, item, answer, comment, seen)
         if answer == scoring.NO:
             try:
                 service.set_task(con, item, due_at, service.local_now(point["tz"]))
@@ -803,7 +806,7 @@ def read_date(con: Db, company: Company, audit_id: int, pos: int):
     """ИИ читает последнее фото. Без ключа или при сбое остаётся ручной ввод."""
     audit, item = own_item(con, audit_id, pos, company["id"])
     here = f"/app/audits/{audit_id}/{pos}"
-    photo = con.execute("SELECT * FROM photos WHERE audit_item_id=? ORDER BY id DESC LIMIT 1", (item["id"],)).fetchone()
+    photo = con.execute("SELECT * FROM photos WHERE audit_item_id=? AND id NOT IN (SELECT photo_id FROM expiry_reads WHERE photo_id IS NOT NULL) ORDER BY id DESC LIMIT 1", (item["id"],)).fetchone()
     if photo and item["kind"] == "expiry" and reader.enabled():
         try:
             service.read_photo(con, company["id"], item, photo, own(con, "points", audit["point_id"], company["id"])["tz"])
@@ -814,13 +817,14 @@ def read_date(con: Db, company: Company, audit_id: int, pos: int):
 
 @web.post("/app/audits/{audit_id}/{pos}/expiry")
 def add_expiry(con: Db, company: Company, audit_id: int, pos: int, product: Annotated[str, Form()] = "",
-               use_by: Annotated[str, Form()] = ""):
+               use_by: Annotated[str, Form()] = "", use_by_time: Annotated[str, Form()] = "", photo: Annotated[int, Form()] = 0):
     audit, item = own_item(con, audit_id, pos, company["id"])
     point = own(con, "point_list", audit["point_id"], company["id"])
     here = f"/app/audits/{audit_id}/{pos}"
-    last = con.execute("SELECT MAX(id) FROM photos WHERE audit_item_id=?", (item["id"],)).fetchone()[0]
+    # дату вводят к тому фото, которое человек видел: второй телефон мог уже прислать следующее
+    last = con.execute("SELECT MAX(id) FROM photos WHERE audit_item_id=? AND (?=0 OR id=?)", (item["id"], photo, photo)).fetchone()[0]
     try:
-        service.add_expiry(con, item, point["tz"], product, Label(use_by=use_by or None), "person", last)
+        service.add_expiry(con, item, point["tz"], product, Label(use_by=use_by or None, use_by_time=use_by_time or None), "person", last)
     except service.ServiceError as error:
         return refuse(con, here, error)
     return go(here)
@@ -864,11 +868,11 @@ def report(request: Request, con: Db, token: str):
     fixed = {p["task_id"]: p for p in con.execute("SELECT p.* FROM photos p JOIN tasks t ON t.id=p.task_id JOIN audit_items i ON i.id=t.audit_item_id "
                                                   "WHERE i.audit_id=? AND t.status='closed' ORDER BY p.id", (audit["id"],))}
     return page(request, "report.html", fixed=fixed, mine=mine, audit=audit, point=point, items=rows, photos=pics, reads=reads, tasks=tasks,
-                now_score=service.with_fixes(con, audit["id"], accepted_only=True).score)
+                now=service.with_fixes(con, audit["id"], accepted_only=True), seen=service.seen(con, audit["id"]))
 
 
 def task_photos(con: sqlite3.Connection, task: sqlite3.Row) -> dict:
-    return {"before": con.execute("SELECT * FROM photos WHERE audit_item_id=? ORDER BY id", (task["audit_item_id"],)).fetchall(),
+    return {"before": service.photos_before(con, task),
             "after": con.execute("SELECT * FROM photos WHERE task_id=? ORDER BY id", (task["id"],)).fetchall()}
 
 

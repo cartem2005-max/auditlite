@@ -3,8 +3,9 @@
 {% block main %}
 <p class="mut">Отчёт о проверке, {{ audit.finished_at|day(point.tz) }}</p><h1>{{ point.name }}</h1>
 {{ ui.score(audit.score) }}{% if audit.score is not none %}<p class="sr">{{ audit.score }} из 100</p>{% endif %}
-{% if audit.critical_failed %}<p class="hot">Есть опасное нарушение</p>{% endif %}
-{% if now_score is not none and now_score != audit.score %}<p>С принятыми исправлениями: {{ now_score }}</p>{% endif %}
+{% if seen.few %}<p class="mut">Проверили {{ seen.done }} из {{ seen.total }} пунктов</p>{% endif %}
+{% if now.critical_failed %}<p class="hot">Есть опасное нарушение</p>{% elif audit.critical_failed %}<p>Опасное нарушение исправлено</p>{% endif %}
+{% if now.score is not none and now.score != audit.score %}<p>С принятыми исправлениями: {{ now.score }}</p>{% endif %}
 {% macro line(i, small="") %}<li style="padding:14px 0"><b>{{ i.question }}</b>{% if small %}<small>{{ small }}</small>{% endif %}
 {% for r in reads.get(i.id, []) %}<p class="{{ 'hot' if r.state == 'expired' else '' }}">{{ r.product }}: {{ r.verdict|lower }}</p>{% endfor %}
 {% if i.comment %}<p>{{ i.comment }}</p>{% endif %}

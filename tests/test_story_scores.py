@@ -1,7 +1,7 @@
 """Баллы и главный экран: веса, «не применимо», границы, порядок пекарен, динамика."""
 import pytest
 
-from helpers import audit, clock, quick_disk, quick_passwords  # noqa: F401
+from helpers import audit, clock, quick_disk, quick_passwords, without_score  # noqa: F401
 from stories import no_background, invariants, login, network, point, screen, tasks  # noqa: F401
 from test_flow import one, write
 
@@ -27,13 +27,13 @@ def test_score_and_colour_by_what_is_broken(new_client, no, score, level):
 
 def test_nothing_applies_anywhere(new_client):
     owner = network(new_client, "Лесная", "Мира")
-    audit(owner, na=range(1, 21))
+    without_score(owner)
     one_ = point()
     assert (one_["score"], one_["level"], one_["critical"], one_["delta"]) == (None, "none", False, None)
     assert "Замечаний нет" in owner.get("/app/audits/1/result").text and "нет</span>" in owner.get("/app/points/1").text
     assert "Нет оценки" in owner.get("/r/" + one("SELECT report_token FROM audits")[0]).text
     assert "None" not in owner.get("/app").text and "Всё готово" not in owner.get("/app").text  # проверка была
-    audit(owner, na=range(1, 21), point=2)
+    without_score(owner, point=2)
     assert "Срочных проблем нет" in owner.get("/app").text
     invariants()
 
@@ -46,12 +46,12 @@ def test_only_one_item_applies(new_client):
 
 def test_score_after_nothing_to_score_has_no_dynamics(clock, new_client):
     owner = network(new_client, "Лесная")
-    audit(owner, na=range(1, 21))
+    without_score(owner)
     clock.set(2026, 12, 24, 9)
     audit(owner, no=(6,))
     assert (point()["score"], point()["delta"], point()["was"]) == (90, None, None)
     clock.set(2026, 12, 25, 9)
-    audit(owner, na=range(1, 21))
+    without_score(owner)
     assert (point()["score"], point()["delta"], point()["level"]) == (None, None, "none")
     assert "None" not in owner.get("/app").text
 

@@ -10,7 +10,7 @@
 <ul class="rows">
 {% for p in points %}<li><a class="row" href="{{ url('/app/points/%d' % p.id) }}">{% if p.level == "bad" %}<i class="dot"></i>{% endif %}
 <span><b>{{ p.name }}</b><small class="{{ 'hot' if p.overdue else '' }}">{% if p.overdue %}Просрочено задач: {{ p.overdue }}{% elif p.started %}Проверка не закончена, отмечено {{ p.started.done }} из {{ p.started.total }}{% elif p.waiting %}Ждут подтверждения: {{ p.waiting }}{% elif p.open %}В работе: {{ p.open }}{% elif p.audited %}Проверяли {{ p.audited|day(p.tz) }}{% else %}Ещё не проверяли{% endif %}</small></span>
-<span class="s">{% if p.score is not none %}{{ p.score }}{% endif %}{% if p.was is not none %}<small>было {{ p.was }}</small>{% elif p.delta %}<small>{{ "%+d" % p.delta }}</small>{% endif %}</span></a></li>{% endfor %}
+<span class="s">{% if p.score is not none %}{{ p.score }}{% endif %}{% if p.checked %}<small>проверили {{ p.checked.done }} из {{ p.checked.total }}</small>{% elif p.was is not none %}<small>было {{ p.was }}</small>{% elif p.delta %}<small>{{ "+" if p.delta > 0 else "−" }}{{ p.delta|abs }} к прошлой</small>{% endif %}</span></a></li>{% endfor %}
 </ul>
 {% if templates %}<a class="row tune" href="{{ url('/app/checklist') }}"><span><b>Чек-лист</b><small>{{ "Есть черновик, он ещё не сохранён" if draft else "Пунктов: %d" % questions }}</small></span>{{ ui.icon("right") }}</a>{% endif %}
 {{ ui.bot(bot, "Напишем, когда пекарня пришлёт фото") }}

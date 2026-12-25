@@ -62,7 +62,7 @@ def add_user(con, company_id: int, name: str, role: str, email: str, password: s
     if len(password) < 8:
         raise ServiceError("Пароль от 8 знаков")
     if security.like_login(password, email) or security.like_login(_latin(password), email):
-        raise ServiceError("Пароль повторяет логин, такой легко подобрать")
+        raise ServiceError("Пароль похож на логин, его легко угадать. Придумайте другой")
     secret = secret or security.hash_password(password)  # считается долго, поэтому до записи: базу в это время ждут другие
     lock(con)
     if con.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
@@ -168,7 +168,7 @@ def set_point_password(con, point: sqlite3.Row, password: str) -> None:
         con.execute("UPDATE points SET user_id=? WHERE id=?", (account, point["id"]))
         return
     if security.like_login(password, point["login"]) or security.like_login(_latin(password), point["login"]):
-        raise ServiceError("Пароль повторяет логин, такой легко подобрать")
+        raise ServiceError("Пароль похож на логин, его легко угадать. Придумайте другой")
     con.execute("UPDATE users SET password_hash=? WHERE id=?", (security.hash_password(password), point["user_id"]))
     close_all(con, point["user_id"])
 
@@ -240,8 +240,8 @@ def drop_audit(con, audit: sqlite3.Row) -> list[str]:
 def items(con, audit_id: int) -> list[sqlite3.Row]:
     return con.execute(
         "SELECT i.*, (SELECT COUNT(*) FROM photos p WHERE p.audit_item_id=i.id) AS photos, "
-        "(SELECT MAX(id) FROM photos p WHERE p.audit_item_id=i.id) > "
-        "(SELECT MAX(COALESCE(photo_id,0)) FROM expiry_reads r WHERE r.audit_item_id=i.id) AS undated FROM audit_items i "
+        "EXISTS(SELECT 1 FROM expiry_reads r WHERE r.audit_item_id=i.id) AND EXISTS(SELECT 1 FROM photos p WHERE p.audit_item_id=i.id "
+        "AND NOT EXISTS(SELECT 1 FROM expiry_reads r WHERE r.photo_id=p.id)) AS undated FROM audit_items i "
         "WHERE audit_id=? ORDER BY pos", (audit_id,)).fetchall()
 
 
@@ -285,8 +285,10 @@ def set_task(con, item: sqlite3.Row, due_at: str, now: datetime) -> None:
                 (due.isoformat(timespec="minutes") if due else None, item["id"]))
 
 
-def set_answer(con, item: sqlite3.Row, answer: str, comment: str) -> None:
+def set_answer(con, item: sqlite3.Row, answer: str, comment: str, seen: int | None = None) -> None:
     _editable(con, item)
+    if seen is not None and con.execute("SELECT 1 FROM expiry_reads WHERE audit_item_id=? AND source='ai' AND id>?", (item["id"], seen)).fetchone():
+        raise ServiceError("Появилась новая дата, посмотрите её")
     if answer not in scoring.ANSWERS:
         raise ServiceError("Отметьте «Да» или «Нет»")
     expired = con.execute("SELECT 1 FROM expiry_reads WHERE audit_item_id=? AND state='expired'", (item["id"],)).fetchone()
@@ -308,6 +310,10 @@ def add_expiry(con, item: sqlite3.Row, tz: str, product: str, label: Label, sour
     verdict = expiry.judge(label, local_now(tz))
     if verdict.state == expiry.ASK:
         raise ServiceError(verdict.why)
+    if photo_id and (done := con.execute("SELECT * FROM expiry_reads WHERE photo_id=?", (photo_id,)).fetchone()):
+        if done["use_by"] == verdict.until.isoformat(timespec="minutes"):
+            return verdict  # одно фото, один продукт: запрос ушёл дважды
+        con.execute("DELETE FROM expiry_reads WHERE id=?", (done["id"],))  # дату исправили: последнее слово за человеком
     if con.execute("SELECT COUNT(*) FROM expiry_reads WHERE audit_item_id=?", (item["id"],)).fetchone()[0] >= config.DATES_PER_ITEM:
         raise ServiceError(f"Хватит {config.DATES_PER_ITEM} дат на один пункт")
     insert(con, "expiry_reads", audit_item_id=item["id"], photo_id=photo_id, product=product.strip()[:80] or "Продукт",
@@ -361,6 +367,7 @@ def read_photo(con, company_id: int, item: sqlite3.Row, photo: sqlite3.Row, tz: 
     elif got.label:
         try:
             add_expiry(con, item, tz, got.product, got.label, "ai", photo["id"])
+            con.execute("UPDATE audit_items SET answer=NULL WHERE id=?", (item["id"],))  # пока человек не нажал «Верно», это не ответ
         except ServiceError as error:
             status, why = "check", str(error)
     con.execute("UPDATE ai_reads SET status=?, why=?, raw_text=?, product=?, tokens_in=?, tokens_out=?, ms=? WHERE photo_id=?",
@@ -374,8 +381,11 @@ def remove_expiry(con, item: sqlite3.Row, read_id: int) -> None:
 
 
 def _recount(con, item_id: int) -> None:
-    states = [r["state"] for r in con.execute("SELECT state FROM expiry_reads WHERE audit_item_id=?", (item_id,))]
-    answer = None if not states else scoring.NO if expiry.EXPIRED in states else scoring.YES
+    """Дату ввёл человек, значит ответ готов. Дату прочитал ИИ, значит сначала её подтверждает человек."""
+    reads = con.execute("SELECT state, source FROM expiry_reads WHERE audit_item_id=?", (item_id,)).fetchall()
+    before = con.execute("SELECT answer FROM audit_items WHERE id=?", (item_id,)).fetchone()["answer"]
+    waits = before is None and any(r["source"] == "ai" for r in reads)
+    answer = None if not reads or waits else scoring.NO if any(r["state"] == expiry.EXPIRED for r in reads) else scoring.YES
     con.execute("UPDATE audit_items SET answer=? WHERE id=?", (answer, item_id))
 
 
@@ -389,6 +399,8 @@ def finish_audit(con, audit_id: int) -> None:
     left = scoring.problems(for_scoring(items(con, audit_id)))
     if left:
         raise ServiceError("Не закончено: " + ", ".join(f"пункт {n + 1} ({why})" for n, why in left))
+    if not con.execute("SELECT 1 FROM audit_items WHERE audit_id=? AND answer<>?", (audit_id, scoring.NA)).fetchone():
+        raise ServiceError("Вы ничего не проверили. Отметьте хотя бы один пункт")
     complete(con, audit, now)
 
 
@@ -475,6 +487,22 @@ def with_fixes(con, audit_id: int, accepted_only: bool = False) -> scoring.Resul
                               for r in items(con, audit_id)])
 
 
+def seen(con, audit_id: int) -> dict:
+    """Сколько пунктов проверили на самом деле. Меньше половины: такой балл с прошлым не сравниваем."""
+    answers = [r["answer"] for r in con.execute("SELECT answer FROM audit_items WHERE audit_id=?", (audit_id,))]
+    done = sum(a in (scoring.YES, scoring.NO) for a in answers)
+    return {"done": done, "total": len(answers), "few": done * 2 < len(answers)}
+
+
+def photos_before(con, task: sqlite3.Row) -> list[sqlite3.Row]:
+    """Фото нарушения. В пункте про сроки продуктов бывает несколько, показываем только просроченные."""
+    item = (task["audit_item_id"],)
+    bad = "SELECT photo_id FROM expiry_reads WHERE audit_item_id=? AND state='expired'"
+    if con.execute(bad, item).fetchone():  # фото просроченного могли удалить: чужой продукт вместо него не показываем
+        return con.execute(f"SELECT * FROM photos WHERE id IN ({bad}) ORDER BY id", item).fetchall()
+    return con.execute("SELECT * FROM photos WHERE audit_item_id=? ORDER BY id DESC LIMIT 1", item).fetchall()
+
+
 def new_due(con, task: sqlite3.Row, now: datetime) -> datetime:
     expired = con.execute("SELECT 1 FROM expiry_reads WHERE audit_item_id=? AND state='expired'", (task["audit_item_id"],)).fetchone()
     return task_rules.again(now, datetime.fromisoformat(task["due_at"]), expired_product=bool(expired))
@@ -500,6 +528,7 @@ def summary(con, company_id: int) -> list[dict]:
     for p in point_list(con, company_id):
         last = con.execute("SELECT * FROM audits WHERE point_id=? AND finished_at IS NOT NULL ORDER BY finished_at DESC, id DESC LIMIT 2",
                            (p["id"],)).fetchall()
+        checked = [seen(con, a["id"]) for a in last]
         now = local_now(p["tz"])
         dues = [datetime.fromisoformat(t["due_at"]) for t in
                 con.execute("SELECT due_at FROM tasks WHERE point_id=? AND status='open'", (p["id"],))]
@@ -510,12 +539,16 @@ def summary(con, company_id: int) -> list[dict]:
         now_is = with_fixes(con, last[0]["id"], accepted_only=True) if last else None
         score, critical = (now_is.score, now_is.critical_failed) if now_is else (None, False)
         overdue = sum(d < now for d in dues)
+        # опасное из прошлой проверки никуда не делось, пока исправление не приняли
+        critical = critical or bool(con.execute("SELECT 1 FROM tasks t JOIN audit_items i ON i.id=t.audit_item_id "
+                                                "WHERE t.point_id=? AND t.status<>? AND i.critical=1", (p["id"], task_rules.CLOSED)).fetchone())
         points.append({
             "id": p["id"], "name": p["name"], "tz": p["tz"], "score": score, "started": unfinished(con, company_id, p["id"]),
             "was": found if found != score else None,
-            "delta": found - before if found is not None and before is not None else None,
+            "delta": found - before if found is not None and before is not None and not any(c["few"] for c in checked) else None,
+            "checked": checked[0] if checked and checked[0]["few"] else None,
             "open": len(dues), "waiting": waiting, "overdue": overdue, "critical": critical,
-            "level": "bad" if overdue else scoring.level(score, critical), "audited": last[0]["finished_at"] if last else None})
+            "level": "bad" if overdue or critical else scoring.level(score, critical), "audited": last[0]["finished_at"] if last else None})
     order = {"bad": 0, "mid": 1, "none": 2, "good": 3}
     return sorted(points, key=lambda p: (order[p["level"]], p["score"] if p["score"] is not None else 101))
 

@@ -16,7 +16,7 @@ def write(sql, *args):
 
 def answer_all(client, audit=1, **special):
     for pos in range(1, 21):
-        client.post(f"/app/audits/{audit}/{pos}", data=special.get(f"q{pos}", {"answer": "na"}))
+        client.post(f"/app/audits/{audit}/{pos}", data=special.get(f"q{pos}", {"answer": "na" if pos > 1 else "yes"}))
 
 
 def begin(client):

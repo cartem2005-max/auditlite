@@ -1,5 +1,6 @@
 """Замер сам должен считать верно, иначе его цифрам нечего верить."""
 import importlib.util
+import io
 import json
 import zipfile
 from datetime import date
@@ -62,6 +63,27 @@ def test_other_models_answer_in_the_same_form():
     from app import reader
     from eval import foto_drugie
     assert set(foto_drugie.FIELDS) == set(reader.Reading.model_fields)
+
+
+def test_other_models_go_the_same_way(tmp_path, monkeypatch):
+    """Вся дорога без сети: фото, ответ модели, наша сверка, цена. Дату, которой нет в тексте, не берём и у них."""
+    from PIL import Image
+    from eval import foto_drugie
+    sent = []
+
+    def answer(ask, timeout):
+        sent.append(json.loads(ask.data))
+        said = dict.fromkeys(foto_drugie.FIELDS) | {"status": "found", "use_by_date": "2027-05-06",
+                                                    "raw_text": "Годен до 06.05.27" if len(sent) == 1 else "Годен до 05.05.27"}
+        return io.BytesIO(json.dumps({"choices": [{"message": {"content": json.dumps(said)}}],
+                                      "usage": {"prompt_tokens": 1000, "completion_tokens": 100}}).encode())
+
+    monkeypatch.setattr(foto_drugie.urllib.request, "urlopen", answer)
+    monkeypatch.setenv("OPENAI_API_KEY", "proba")
+    Image.new("RGB", (40, 30)).save(tmp_path / "a.jpg")
+    first, second = (foto_drugie.read("gpt-6.2-sol", tmp_path / "a.jpg") for _ in range(2))
+    assert (first["srok"], first["cent"]) == ("2027-05-06", 0.3) and (second["srok"], second["status"]) == (None, "unreadable")
+    assert sent[0]["model"] == "gpt-6.2-sol" and sent[0]["messages"][1]["content"][0]["image_url"]["url"].startswith("data:image/jpeg")
 
 
 def test_photos_come_out_of_the_archive(tmp_path):

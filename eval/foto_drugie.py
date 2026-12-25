@@ -11,12 +11,11 @@ import json
 import os
 import sys
 import time
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
-import httpx
-
 from app import expiry, photos, reader
 from eval.foto import answers, lines, photos_in
 
@@ -35,20 +34,24 @@ FIELDS = {"raw_text": TEXT, "status": TEXT | {"enum": ["found", "unreadable", "n
 SCHEMA = {"type": "object", "additionalProperties": False, "properties": FIELDS, "required": list(FIELDS)}
 
 
-def read(client: httpx.Client, name: str, path: Path) -> dict:
+def read(name: str, path: Path) -> dict:
     (url, key, extra), model, price_in, price_out = MODELS[name]
     jpeg = io.BytesIO()
     photos._small(path.read_bytes()).save(jpeg, "JPEG", quality=88)  # то же сжатие, что в сервисе
     picture = "data:image/jpeg;base64," + base64.b64encode(jpeg.getvalue()).decode()
-    started = time.monotonic()
-    reply = client.post(url + "/chat/completions", headers={"Authorization": "Bearer " + os.environ[key]}, json=extra | {
+    body = extra | {
         "model": model, "response_format": {"type": "json_schema", "json_schema": {"name": "reading", "strict": True, "schema": SCHEMA}},
         "messages": [{"role": "system", "content": reader.PROMPT}, {"role": "user", "content": [
-            {"type": "image_url", "image_url": {"url": picture}}, {"type": "text", "text": "Прочитай срок годности."}]}]})
+            {"type": "image_url", "image_url": {"url": picture}}, {"type": "text", "text": "Прочитай срок годности."}]}]}
+    ask = urllib.request.Request(url + "/chat/completions", json.dumps(body).encode(),
+                                 {"Authorization": "Bearer " + os.environ[key], "Content-Type": "application/json",
+                                  "User-Agent": "eval-foto"})
+    started = time.monotonic()
+    with urllib.request.urlopen(ask, timeout=90) as answer:  # на ответ с ошибкой сам бросает исключение
+        reply = json.load(answer)
     ms = round((time.monotonic() - started) * 1000)
-    reply.raise_for_status()
-    said = reader.Reading.model_validate_json(reply.json()["choices"][0]["message"]["content"])
-    spent, found, until = reply.json()["usage"], reader.to_result(said), None
+    said = reader.Reading.model_validate_json(reply["choices"][0]["message"]["content"])
+    spent, found, until = reply["usage"], reader.to_result(said), None
     if found.label:
         try:
             until = expiry._until(found.label)[0]
@@ -68,11 +71,11 @@ def main(folder: Path, name: str) -> None:
 
     def one(path: Path) -> dict | None:
         try:
-            return read(client, name, path)
-        except (httpx.HTTPError, ValueError, KeyError) as error:
+            return read(name, path)
+        except (OSError, ValueError, KeyError) as error:
             print("Не ответил, запустите ещё раз:", path.name, type(error).__name__)
 
-    with httpx.Client(timeout=90) as client, out.open("a", encoding="utf-8") as file, ThreadPoolExecutor(3) as pool:
+    with out.open("a", encoding="utf-8") as file, ThreadPoolExecutor(3) as pool:
         for row in filter(None, pool.map(one, todo)):
             file.write(json.dumps(row, ensure_ascii=False) + "\n")
             file.flush()
